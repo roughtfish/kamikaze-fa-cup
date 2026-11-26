@@ -346,6 +346,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .rulesmore[open] summary{border-bottom:1px solid var(--line-soft)}
 .rulesmore > :not(summary){margin-left:14px;margin-right:14px}
 .rulesmore > :last-child{margin-bottom:14px}
+.rulesquick{margin:14px 0 4px;padding:12px 14px 4px;border:1px solid var(--go-dim, var(--line));border-radius:12px;background:var(--panel-2)}
+.rulesquick > b{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--go)}
+.rulesquick .ruleslist{margin-top:6px}
 </style>
 </head>
 <body>
@@ -1473,29 +1476,34 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       : '<div class="btnrow" style="margin:18px 0 0;align-items:center"><button type="button" class="btn small secondary" id="rulesCopy">Copy a link to these rules</button><span class="spstate" id="rulesCopied" role="status"></span></div>';
     $("rulesView").innerHTML = shareBar +
       '<div class="panel" style="margin-top:18px"><div class="phead"><h2>How it works</h2><span class="hint">Every tie \u00b7 max ' + cfg.maxUses + ' uses per team</span></div><div class="rulesbody">' +
+      '<div class="rulesquick"><b>The quick version</b><ul class="ruleslist">' +
+      "<li>Predict who goes through in <b>every tie</b>, every round.</li>" +
+      "<li>Underdogs pay more: the less likely a team is to go through, the more points you get.</li>" +
+      "<li>You can back each team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup.</li>" +
+      (cfg.specials ? "<li>Before Round 3 locks, also choose a <b>Cup Winner</b> and a <b>Dark Horse</b> for bonus points.</li>" : "") +
+      "</ul></div>" +
       "<h3>The basics</h3>" +
       "<p>Every round, you predict <b>every tie</b>: pick which team goes through. A correct prediction scores points, a wrong prediction scores <b>0</b>. There are no lives and nobody is eliminated. Most points after the Final wins.</p>" +
-      "<p>You need to <b>join before Round 3 locks</b>. Nobody can join the game after that.</p>" +
+      "<p>Only who goes through counts, however they do it: in normal time, extra time, on penalties or in a replay. The score doesn’t matter.</p>" +
       "<p>The one big rule: you can back any one team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup. Spend them wisely.</p>" +
+      "<p>You need to <b>join before Round 3 locks</b>. Nobody can join the game after that.</p>" +
       "<h3>How points work</h3>" +
-      "<p><b>The less likely a team is to go through, the more it pays.</b> Back a big favourite and you\u2019ll get about 1 point; back a giant-killing underdog and you could get 10 or more. Every team\u2019s points are on the pick screen before you choose, so there\u2019s nothing to work out.</p>" +
+      "<p><b>The less likely a team is to go through, the more it pays.</b> Back a big favourite and you’ll get about 1 point; back a giant-killing underdog and you could get 10 or more. Every team’s points are on the pick screen before you choose, so there’s nothing to work out.</p>" +
       "<h3>Round multipliers</h3>" + multShort +
-      '<h3>Team limits <span class="rulestag">' + cfg.maxUses + " per team</span></h3>" +
-      "<p>You can back any one team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup. A pick counts as a use when the round locks, whether or not the team goes through. Once a team is used up it\u2019s banned for you, although other managers can still pick it.</p>" +
-      '<ul class="ruleslist"><li>If one team in a tie is used up, you have to back the other.</li><li>If <b>both</b> teams in a tie are used up, there\u2019s no pick and that tie scores 0.</li></ul>' +
+      '<h3>Team limits <span class="rulestag">' + cfg.maxUses + " uses per team</span></h3>" +
+      "<p>Every time you back a team, it costs one of your " + cfg.maxUses + " uses of that team. Uses are counted when the round locks, whether or not the team goes through. Once a team is used up it’s banned for you, although other managers can still back it.</p>" +
+      '<ul class="ruleslist"><li>If one team in a tie is used up, you have to back the other.</li><li>If <b>both</b> teams in a tie are used up, there’s nothing to predict and that tie scores 0.</li></ul>' +
       ("<h3>Season picks</h3>" +
-        (cfg.specials ? "" : '<p class="note">Season picks are switched off for the current season, so this section doesn\u2019t apply to it.</p>') +
-        "<p>Before Round 3 locks, you also make two picks that last the whole Cup. They can\u2019t be changed once Round 3 locks, and other managers can\u2019t see them until then.</p>" +
+        (cfg.specials ? "" : '<p class="note">Season picks are switched off for the current season, so this section doesn’t apply to it.</p>') +
+        "<p>Before Round 3 locks, you also make two picks that last the whole Cup. They can’t be changed once Round 3 locks, and other managers can’t see them until then.</p>" +
         '<ul class="ruleslist"><li><b>Cup Winner:</b> name the club you think will win the Cup. If it does, you get its bonus. The bonus runs from <b>+3</b> for the league leaders up to <b>+30</b> for a long shot.</li>' +
         "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, from <b>+1</b> a round for the top of the Championship up to <b>+4</b> a round for a non-league side.</li></ul>" +
-        '<p class="note">Each club\u2019s bonus is shown next to its name when you choose, and it is fixed from the league positions on the day Round 3 opens. These picks don\u2019t count towards your ' + cfg.maxUses + " uses of a team, and a pick left blank simply earns nothing.</p>") +
-      "<h3>Extra time, penalties and replays</h3><p>A team counts as going through if it wins the tie by any route: in normal time, extra time, on penalties, or in a replay if one is played. Only who progresses matters, never the score.</p>" +
-      "<h3>Missed picks</h3><p>If you haven\u2019t predicted a tie before the round locks, it\u2019s auto-assigned to the <b>higher-ranked team</b>, and it uses up one of that team\u2019s picks like any other prediction. It scores exactly as if you\u2019d chosen it.</p>" +
-      '<ul class="ruleslist"><li>If the higher-ranked team is used up, the other team is picked instead.</li><li>If both teams are used up, the tie scores 0.</li><li>If the two clubs are ranked the same (two non-league sides), the home team is picked.</li></ul>' +
-      "<h3>Final tiebreak</h3><p>If managers are level on points after the Final, it\u2019s settled in this order:</p>" +
+        '<p class="note">Each club’s bonus is shown next to its name when you choose, and it is fixed from the league positions on the day Round 3 opens. Season picks don’t cost any of your uses, and one left blank simply earns nothing.</p>') +
+      "<h3>Missed picks</h3><p>Leave a tie blank and, when the round locks, we’ll back the <b>higher-ranked team</b> for you. It costs one of that team’s uses and scores exactly as if you’d chosen it.</p>" +
+      "<h3>Final tiebreak</h3><p>If managers are level on points after the Final, it’s settled in this order:</p>" +
       '<ol class="ruleslist"><li>Most correct predictions.</li><li>Biggest gap: the most league places between the two clubs in a tie where you backed the lower-placed club and it went through.</li><li>Still tied? The prize is shared. <span class="quip">(Cue the admin: \u201cGoddamit, this is costing me a fortune in shields!\u201d)</span></li></ol>' +
-            "<h3>Now the boring part</h3>" +
-      "<p>For anyone who wants to know exactly where each team\u2019s points come from.</p>" +
+      "<h3>Now the boring part</h3>" +
+      "<p>For anyone who wants the detail.</p>" +
       '<details class="rulesmore"><summary>How the points for each team are worked out</summary>' +
       "<p>Every club is ranked by where it sits in the English pyramid: Premier League 1st to 20th, then the Championship, League One and League Two. Positions are taken from the league tables when each round opens, and don\u2019t change after that, even if the tables move before the games are played. Every club below League Two counts as <b>93rd</b>, so two non-league sides meeting each other is a coin flip.</p>" +
       "<p>Each team gets a <b>chance of going through</b>, shown as a percentage under its name on the pick screen. It comes from one thing only: how far apart the two clubs are in that ranking. Level clubs are 50/50, and the bigger the gap, the surer the higher-ranked club is.</p>" +
@@ -1511,6 +1519,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       '<details class="rulesmore"><summary>How the round multipliers work</summary>' +
       multText +
       '<table class="rulestable"><tr><th></th><th class="num">Multiplier</th><th class="num">Most a pick can pay</th></tr>' + mrows + "</table>" +
+      "</details>" +
+      '<details class="rulesmore"><summary>Missed picks: the awkward cases</summary>' +
+      '<ul class="ruleslist"><li>If the higher-ranked team is used up, we back the other team instead.</li><li>If both teams are used up, there\u2019s nothing to back and the tie scores 0.</li><li>If the two clubs are ranked the same (two non-league sides), we back the home team.</li></ul>' +
       "</details>" +
       "</div></div>";
   }
