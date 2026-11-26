@@ -341,6 +341,11 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .lbtable td.top{color:var(--go);font-weight:600}
 .lbtable small{display:block;color:var(--faint);font-family:var(--body);font-size:11px;font-weight:400;line-height:1.1}
 
+.rulesmore{margin:6px 0 4px;border:1px solid var(--line-soft);border-radius:10px;background:var(--panel-2)}
+.rulesmore summary{cursor:pointer;padding:11px 14px;font-weight:600;color:var(--ink)}
+.rulesmore[open] summary{border-bottom:1px solid var(--line-soft)}
+.rulesmore > :not(summary){margin-left:14px;margin-right:14px}
+.rulesmore > :last-child{margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -1468,17 +1473,8 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       "<p>Every round, you predict <b>every tie</b>: pick which team goes through. A correct prediction scores points, a wrong prediction scores <b>0</b>. There are no lives and nobody is eliminated. Most points after the Final wins.</p>" +
       "<p>You need to <b>join before Round 3 locks</b>. Nobody can join the game after that.</p>" +
       "<p>The one big rule: you can back any one team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup. Spend them wisely.</p>" +
-      "<h3>How points are worked out</h3>" +
-      "<p>Every club is ranked by where it sits in the English pyramid: Premier League 1st to 20th, then the Championship, League One and League Two. Positions are taken from the league tables when each round opens, and don\u2019t change after that, even if the tables move before the games are played. Every club below League Two counts as <b>93rd</b>, so two non-league sides meeting each other is a coin flip.</p>" +
-      "<p>Each team gets a <b>chance of going through</b>, shown as a percentage under its name on the pick screen. It comes from one thing only: how far apart the two clubs are in that ranking. Level clubs are 50/50, and the bigger the gap, the surer the higher-ranked club is.</p>" +
-      "<p><b>The lower a team\u2019s chance, the more it pays.</b> To see what a correct pick scores, divide 100 by the percentage:</p>" +
-      '<ul class="ruleslist"><li>98% chance (a big favourite): about <b>1</b> point</li><li>50% chance (a coin flip): about <b>2</b> points</li>' +
-      "<li>25% chance (1 in 4): about <b>4</b> points</li><li>10% chance (1 in 10): about <b>10</b> points</li></ul>" +
-      "<p>The pick screen already shows the points, so you never have to work it out yourself. No pick can pay more than <b>" + cfg.cap + "</b> before the round multiplier.</p>" +
-      '<table class="rulestable"><tr><th></th><th class="num">Favourite</th><th class="num">Underdog</th></tr>' + rows + "</table>" +
-      '<p class="note">Each cell shows the points, then the chance in brackets.</p>' +
-      "<p>These chances are a simple estimate from league positions, not bookmakers\u2019 odds, so they can be wrong. Spotting a tie where the real chance is better than the estimate is where the skill is.</p>" +
-      '<p class="note">The points are locked when the round opens, so what you see on the pick screen is what you get if you\u2019re right.</p>' +
+      "<h3>How points work</h3>" +
+      "<p><b>The less likely a team is to go through, the more it pays.</b> Back a big favourite and you\u2019ll get about 1 point; back a giant-killing underdog and you could get 10 or more. Every team\u2019s points are on the pick screen before you choose, so there\u2019s nothing to work out.</p>" +
       "<h3>Round multipliers</h3>" + multText +
       '<table class="rulestable"><tr><th></th><th class="num">Multiplier</th><th class="num">Most a pick can pay</th></tr>' + mrows + "</table>" +
       '<h3>Team limits <span class="rulestag">' + cfg.maxUses + " per team</span></h3>" +
@@ -1495,6 +1491,20 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       '<ul class="ruleslist"><li>If the higher-ranked team is used up, the other team is picked instead.</li><li>If both teams are used up, the tie scores 0.</li><li>If the two clubs are ranked the same (two non-league sides), the home team is picked.</li></ul>' +
       "<h3>Final tiebreak</h3><p>If managers are level on points after the Final, it\u2019s settled in this order:</p>" +
       '<ol class="ruleslist"><li>Most correct predictions.</li><li>Biggest gap: the most league places between the two clubs in a tie where you backed the lower-placed club and it went through.</li><li>Still tied? The prize is shared. <span class="quip">(Cue the admin: \u201cGoddamit, this is costing me a fortune in shields!\u201d)</span></li></ol>' +
+            "<h3>Now the boring part</h3>" +
+      "<p>For anyone who wants to know exactly where each team\u2019s points come from.</p>" +
+      '<details class="rulesmore"><summary>How the points for each team are worked out</summary>' +
+      "<p>Every club is ranked by where it sits in the English pyramid: Premier League 1st to 20th, then the Championship, League One and League Two. Positions are taken from the league tables when each round opens, and don\u2019t change after that, even if the tables move before the games are played. Every club below League Two counts as <b>93rd</b>, so two non-league sides meeting each other is a coin flip.</p>" +
+      "<p>Each team gets a <b>chance of going through</b>, shown as a percentage under its name on the pick screen. It comes from one thing only: how far apart the two clubs are in that ranking. Level clubs are 50/50, and the bigger the gap, the surer the higher-ranked club is.</p>" +
+      "<p><b>The lower a team\u2019s chance, the more it pays.</b> To see what a correct pick scores, divide 100 by the percentage:</p>" +
+      '<ul class="ruleslist"><li>98% chance (a big favourite): about <b>1</b> point</li><li>50% chance (a coin flip): about <b>2</b> points</li>' +
+      "<li>25% chance (1 in 4): about <b>4</b> points</li><li>10% chance (1 in 10): about <b>10</b> points</li></ul>" +
+      "<p>The pick screen already shows the points, so you never have to work it out yourself. No pick can pay more than <b>" + cfg.cap + "</b> before the round multiplier.</p>" +
+      '<table class="rulestable"><tr><th></th><th class="num">Favourite</th><th class="num">Underdog</th></tr>' + rows + "</table>" +
+      '<p class="note">Each cell shows the points, then the chance in brackets.</p>' +
+      "<p>These chances are a simple estimate from league positions, not bookmakers\u2019 odds, so they can be wrong. Spotting a tie where the real chance is better than the estimate is where the skill is.</p>" +
+      '<p class="note">The points are locked when the round opens, so what you see on the pick screen is what you get if you\u2019re right.</p>' +
+      "</details>" +
       "</div></div>";
   }
 
