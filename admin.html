@@ -1809,10 +1809,14 @@ nav.tabs button{padding:10px 11px}
       var v = 4 * r.mult;
       multEx.push("<b>" + (Number.isInteger(v) ? v : v.toFixed(1)) + "</b> in " + (/^Round/.test(r.name) ? "" : "the ") + esc(r.name) + " (\u00d7" + r.mult + ")");
     });
+    // One line for the main rules: which rounds pay extra.
+    var multGroups = []; RL.forEach(function (r) { if (r.mult > 1) { var g = multGroups[multGroups.length - 1]; if (g && g.mult === r.mult) g.rounds.push(r.name); else multGroups.push({ mult: r.mult, rounds: [r.name] }); } });
+    var multShort = multGroups.length
+      ? "<p>Later rounds are worth more. Points are multiplied by " + multGroups.map(function (g) { return "<b>\u00d7" + g.mult + "</b> in " + (g.rounds.length > 1 ? "the " + esc(g.rounds[0]) + " and " + esc(g.rounds[g.rounds.length - 1]) : (/^Round/.test(g.rounds[0]) ? "" : "the ") + esc(g.rounds[0])); }).join(" and ") + ". The pick screen already shows the multiplied points.</p>"
+      : "<p>Every round is worth the same this season.</p>";
     var multText = multEx.length
       ? "<p>Later rounds are worth more. Every correct prediction in a round has its points multiplied by that round\u2019s multiplier, shown in the table below.</p>" +
         "<p>For example, a prediction worth <b>4</b> points in a \u00d71 round scores " + multEx.join(" and ") + ".</p>" +
-        "<p>The pick screen already shows the multiplied points, so there\u2019s nothing to work out.</p>" +
         "<p>The limit of " + cfg.cap + " points on a single pick is applied before the multiplier, so the most one pick can pay also goes up in the later rounds:</p>"
       : "<p>Every round is worth the same this season, so there are no multipliers to worry about.</p>";
     $("rulesView").innerHTML =
@@ -1824,8 +1828,7 @@ nav.tabs button{padding:10px 11px}
       "<p>The one big rule: you can back any one team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup. Spend them wisely.</p>" +
       "<h3>How points work</h3>" +
       "<p><b>The less likely a team is to go through, the more it pays.</b> Back a big favourite and you\u2019ll get about 1 point; back a giant-killing underdog and you could get 10 or more. Every team\u2019s points are on the pick screen before you choose, so there\u2019s nothing to work out.</p>" +
-      "<h3>Round multipliers</h3>" + multText +
-      '<table class="rulestable"><tr><th></th><th class="num">Multiplier</th><th class="num">Most a pick can pay</th></tr>' + mrows + "</table>" +
+      "<h3>Round multipliers</h3>" + multShort +
       '<h3>Team limits <span class="rulestag">' + cfg.maxUses + " per team</span></h3>" +
       "<p>You can back any one team a <b>maximum of " + cfg.maxUses + " times</b> across the whole Cup. A pick counts as a use when the round locks, whether or not the team goes through. Once a team is used up it\u2019s banned for you, although other managers can still pick it.</p>" +
       '<ul class="ruleslist"><li>If one team in a tie is used up, you have to back the other.</li><li>If <b>both</b> teams in a tie are used up, there\u2019s no pick and that tie scores 0.</li></ul>' +
@@ -1853,6 +1856,10 @@ nav.tabs button{padding:10px 11px}
       '<p class="note">Each cell shows the points, then the chance in brackets.</p>' +
       "<p>These chances are a simple estimate from league positions, not bookmakers\u2019 odds, so they can be wrong. Spotting a tie where the real chance is better than the estimate is where the skill is.</p>" +
       '<p class="note">The points are locked when the round opens, so what you see on the pick screen is what you get if you\u2019re right.</p>' +
+      "</details>" +
+      '<details class="rulesmore"><summary>How the round multipliers work</summary>' +
+      multText +
+      '<table class="rulestable"><tr><th></th><th class="num">Multiplier</th><th class="num">Most a pick can pay</th></tr>' + mrows + "</table>" +
       "</details>" +
       "</div></div>";
   }
