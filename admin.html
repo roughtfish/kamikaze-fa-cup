@@ -807,7 +807,7 @@ nav.tabs button{padding:10px 11px}
 
   function loadSeason() {
     if (!S.sid) { S.season = {}; return Promise.resolve(); }
-    return db.get(seasonPath()).then(function (s) { S.season = s || {}; applyBadgeBank(); });
+    return db.get(seasonPath()).then(function (s) { S.season = s || {}; applyBadgeBank(); S.updatedAt = Date.now(); });
   }
   // Badges carried over from earlier seasons live in seasons/<id>/badges. A club that has no badge of its own
   // borrows one from there, so it shows everywhere (and goes into new draws) without being looked up again.
@@ -885,7 +885,7 @@ nav.tabs button{padding:10px 11px}
       $("tabs").hidden = false; $("signOut").hidden = false;
       S.tab = S.sid ? (S.tab || "season") : "season";
       if (S.sid && !rounds()[S.round]) S.round = Object.keys(rounds())[0] || "r3";
-      renderAll(); showTab(S.tab);
+      S.updatedAt = Date.now(); renderAll(); showTab(S.tab); startAutoRefresh();
     }).catch(function (e) {
       if (e && e.denied) {
         clearSession();
@@ -910,6 +910,33 @@ nav.tabs button{padding:10px 11px}
     }).catch(function () { fail("Couldn't load", "Check your connection and reload the page."); });
   }
 
+  /* ---------------- automatic refresh ---------------- */
+  // Every 30 seconds, reload the season so new players, picks and the chase list stay current.
+  // It holds off while you're part-way through something, so a refresh never throws away unsaved work.
+  var REFRESH_MS = 30000;
+  document.addEventListener("input", function (e) { if (e.target.closest && e.target.closest("main") && !e.target.readOnly) S.editing = true; });
+  function busyHere() {
+    if (document.hidden || S.busy || S.badgeRun || S.newSeason || S.draw || S.editing) return true;
+    if (Object.keys(pendingWinners).length) return true;
+    var a = document.activeElement;
+    if (a && a.closest && a.closest("main") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.readOnly) return true;
+    if (document.querySelector("main details[open]")) return true;            // don't snap shut something you're reading
+    return false;
+  }
+  function autoRefresh() {
+    if (!S.sid || busyHere()) return;
+    var y = window.scrollY;
+    loadSeason().then(function () {
+      if (busyHere()) return;                                                   // something started while it was loading
+      S.updatedAt = Date.now(); renderAll(); window.scrollTo(0, y);
+    }).catch(function () {});
+  }
+  function startAutoRefresh() {
+    if (startAutoRefresh.on) return; startAutoRefresh.on = true;
+    setInterval(autoRefresh, DEMO && params.get("refresh") ? Number(params.get("refresh")) : REFRESH_MS);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && Date.now() - (S.updatedAt || 0) > REFRESH_MS) autoRefresh(); });
+  }
+
   /* ---------------- tabs ---------------- */
   function showTab(name) {
     S.tab = name;
@@ -922,7 +949,8 @@ nav.tabs button{padding:10px 11px}
   });
   function renderAll() {
     $("seasonChip").hidden = !S.sid;
-    if (S.sid) $("seasonText").textContent = "Season " + S.sid;
+    if (S.sid) $("seasonText").textContent = "Season " + S.sid + (S.updatedAt ? " \u00b7 updated " + new Date(S.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+    S.editing = false;                       // every form is drawn afresh, so nothing is half-typed any more
     renderSeason(); renderPositions(); renderRounds(); renderPlayers(); renderRules();
   }
 
