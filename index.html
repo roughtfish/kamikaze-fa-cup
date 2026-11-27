@@ -694,7 +694,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     function demoClubs(ties) {
       var out = {};
       Object.keys(ties).forEach(function (t) { ["home", "away"].forEach(function (k) {
-        var sd = ties[t][k], c = { club: sd.club, short: sd.short, rank: sd.rank, cup: Math.min(30, Math.round(3 * Math.exp((sd.rank - 1) / 5.5))) };
+        var sd = ties[t][k], c = { club: sd.club, short: sd.short, rank: sd.rank, cup: sd.rank >= 93 ? 100 : sd.rank <= 13 ? Math.round(3 * Math.exp((sd.rank - 1) / 5.5)) : Math.round(30 + (sd.rank - 14) * 69 / 78) };
         if (sd.crest) c.crest = sd.crest;
         if (sd.rank > 20) c.dark = Math.round(2 / Math.max(0.95 - 0.0095 * (sd.rank - 21), 0.25)) / 2;
         out[sd.club] = c;
@@ -1496,7 +1496,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       ("<h3>Season picks</h3>" +
         (cfg.specials ? "" : '<p class="note">Season picks are switched off for the current season, so this section doesn’t apply to it.</p>') +
         "<p>Before Round 3 locks, you also make two picks that last the whole Cup. They can’t be changed once Round 3 locks, and other managers can’t see them until then.</p>" +
-        '<ul class="ruleslist"><li><b>Cup Winner:</b> name the club you think will win the Cup. If it does, you get its bonus. The bonus runs from <b>+3</b> for the league leaders up to <b>+30</b> for a long shot.</li>' +
+        '<ul class="ruleslist"><li><b>Cup Winner:</b> name the club you think will win the Cup. If it does, you get its bonus. The bonus runs from <b>+3</b> for the league leaders up to <b>+100</b> for a non-league side, rising all the way down the leagues.</li>' +
         "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, from <b>+1</b> a round for the top of the Championship up to <b>+4</b> a round for a non-league side.</li></ul>" +
         '<p class="note">Each club’s bonus is shown next to its name when you choose, and it is fixed from the league positions on the day Round 3 opens. Season picks don’t cost any of your uses, and one left blank simply earns nothing.</p>') +
       "<h3>Missed picks</h3><p>Leave a tie blank and, when the round locks, we’ll back the <b>higher-ranked team</b> for you. It costs one of that team’s uses and scores exactly as if you’d chosen it.</p>" +
