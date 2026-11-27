@@ -290,7 +290,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .sprow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
 .sprow .spl{grid-column:1 / -1;color:var(--faint);font-size:11px}
 .sprow .spc{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);min-width:0}
-.sprow .sps{font-family:var(--num);font-size:13px;color:var(--muted);text-align:right}
+.sprow .sps{font-family:var(--num);font-size:13px;color:var(--muted);text-align:right;min-width:0}
+/* On a phone there isn't room for the club and its bonus side by side, so the bonus goes underneath */
+@media (max-width:560px){ .sprow{grid-template-columns:minmax(0,1fr)} .sprow .sps{text-align:left;padding-left:30px} }
 .sprow .sps.ok{color:var(--go)} .sprow .sps.no{color:var(--danger)}
 .savestate{font-family:var(--num);font-size:12px;color:var(--faint);min-height:1.2em;text-align:right;margin-top:8px}
 .demobanner{margin:12px 0 0;padding:8px 12px;border:1px dashed var(--warn);border-radius:10px;color:var(--warn);font-size:13px}
