@@ -297,6 +297,7 @@ nav.tabs button{padding:10px 11px}
 .rulesquick > b{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--go)}
 .rulesquick .ruleslist{margin-top:6px}
 .qrow td{color:var(--faint)} .qrow td.total{color:var(--muted)} .qrow small{font-size:11px;color:var(--faint);margin-left:4px}
+.verline{color:var(--faint);font-size:11.5px;text-align:center;padding:26px 16px 30px;font-family:var(--num)}
 </style>
 </head>
 <body>
@@ -351,10 +352,24 @@ nav.tabs button{padding:10px 11px}
   <div id="playersView" hidden></div>
   <div id="rulesView" hidden></div>
 </main>
+<footer class="wrap verline" id="verLine"></footer>
 
+<script src="kfa-logic.js?v=2026-11-27b"></script>
 <script>
 (function () {
   'use strict';
+
+  // Which version of this page is running, shown at the bottom so an old cached copy is easy to spot.
+  var PAGE_VERSION = "27 Nov 2026, 23:45";
+  (function () {
+    var el = document.getElementById("verLine");
+    var rules = window.KFA ? window.KFA.VERSION : "not loaded";
+    el.textContent = "Version " + PAGE_VERSION + " \u00b7 rules " + rules;
+  })();
+  if (!window.KFA) {
+    document.querySelector("main").innerHTML = '<div class="panel" style="margin-top:18px"><div class="empty"><b>Couldn\u2019t load the game\u2019s rules</b>The file kfa-logic.js is missing or didn\u2019t load. Reload the page; if it keeps happening, check kfa-logic.js has been uploaded next to this page.</div></div>';
+    return;
+  }
 
   /* ================= SETTINGS: edit the API_KEY line ================= */
   var CONFIG = {
@@ -408,7 +423,7 @@ nav.tabs button{padding:10px 11px}
      A "season" is the whole kamikaze_fa/seasons/<id> node.
      ===================================================================== */
   var Logic = {
-    chance: function (a, b, spread) { return 1 / (1 + Math.exp(-(b - a) / spread)); },
+    chance: function (a, b, spread) { return KFA.chance(a, b, spread); },
 
     tieIds: function (ties) { return Object.keys(ties || {}).sort(); },
     // A club is identified by its stable key, so a different spelling in a later round is still the same club.
@@ -443,12 +458,7 @@ nav.tabs button{padding:10px 11px}
     },
 
     // The higher-ranked team, unless it's used up; then the other; if both are used up, nobody.
-    autoChoice: function (tie, used, max) {
-      var first = tie.home.rank <= tie.away.rank ? "home" : "away", other = first === "home" ? "away" : "home";
-      if ((used[Logic.clubOf(tie, first)] || 0) < max) return first;
-      if ((used[Logic.clubOf(tie, other)] || 0) < max) return other;
-      return null;
-    },
+    autoChoice: function (tie, used, max) { return KFA.autoChoice(tie, used, max, function (sd) { return sd.key || sd.club || sd.short; }); },
 
     // The lock step. Returns the writes to make (relative to the season) and a report.
     planLock: function (season, rid, picksNow) {
@@ -509,16 +519,9 @@ nav.tabs button{padding:10px 11px}
     // Cup Winner: paid once if the club wins the Cup. Small for the title favourites, capped at 30 for long shots.
     // Cup Winner bonus: steep through the top 13 (+3 for 1st, about +27 for 13th, set from past winners),
     // then rising a little under a point a place to +99 for the bottom of League Two, and +100 for non-league.
-    cupBonus: function (rank) {
-      if (rank >= 93) return 100;
-      if (rank <= 13) return Math.round(3 * Math.exp((rank - 1) / 5.5));
-      return Math.round(30 + (rank - 14) * 69 / 78);
-    },
-    // Dark Horse: paid for every round the club wins. Clubs outside the Premier League only; rounded to halves.
-    // Dark Horse bonus per round won, before the round's Dark Horse multiplier (x1 in Round 3 up to x6 in the Final).
-    // Set from past Cups so every choice is worth about the same on average; League Two and non-league get half a point more.
-    darkBonus: function (rank) { return rank <= 20 ? null : Math.round(2 / Math.max(0.95 - 0.0095 * (rank - 21), 0.25)) / 2 + (rank >= 69 ? 0.5 : 0); },
-    DARK_MULT: { r3: 1, r4: 2, r5: 3, qf: 4, sf: 5, f: 6 },
+    cupBonus: function (rank) { return KFA.cupBonus(rank); },
+    darkBonus: function (rank) { return KFA.darkBonus(rank); },
+    DARK_MULT: KFA.DARK_MULT,
     // Every club in the Round 3 draw with its frozen bonuses.
     specialClubs: function (ties) {
       var out = {};
@@ -584,23 +587,14 @@ nav.tabs button{padding:10px 11px}
     // Q: the autopilot. He never predicts; every tie goes to the automatic pick (the higher-ranked team, or the other if
     // that one is used up), with the same uses limit and multipliers. No season picks. Shown on the table, can't win.
     qRow: function (season) {
-      var max = ((season.config || {}).maxUses) || DEFAULT_CFG.maxUses, used = {};
-      var row = { name: "Q", q: true, points: 0, correct: 0, bestCall: 0, bestGap: 0, bestGapClub: "", rounds: {} };
+      var max = ((season.config || {}).maxUses) || DEFAULT_CFG.maxUses, list = [];
       ROUND_ORDER.forEach(function (rid) {
         var r = (season.rounds || {})[rid]; if (!r || r.status !== "resolved") return;
-        var ties = (season.ties || {})[rid] || {}, pts = 0;
-        Logic.tieIds(ties).forEach(function (tid) {
-          var tie = ties[tid], ch = Logic.autoChoice(tie, used, max); if (!ch) return;
-          var club = Logic.clubOf(tie, ch); used[club] = (used[club] || 0) + 1;
-          if (tie.winner !== ch) return;
-          var p = ch === "home" ? tie.ptsHome : tie.ptsAway, other = ch === "home" ? "away" : "home", gap = tie[ch].rank - tie[other].rank;
-          pts += p; row.correct++; if (p > row.bestCall) row.bestCall = p;
-          if (gap > row.bestGap) { row.bestGap = gap; row.bestGapClub = tie[ch].short || tie[ch].club || ""; }
-        });
-        row.rounds[rid] = round2(pts); row.points += pts;
+        var ties = (season.ties || {})[rid] || {};
+        list.push({ id: rid, ties: Logic.tieIds(ties).map(function (t) { return ties[t]; }) });
       });
-      row.points = round2(row.points); row.bestCall = round2(row.bestCall);
-      return row;
+      var q = KFA.autopilot(list, max, function (sd) { return sd.key || sd.club || sd.short; });
+      return { name: "Q", q: true, points: q.points, correct: q.correct, bestCall: q.bestCall, bestGap: q.bestGap, bestGapClub: q.bestGapClub, rounds: q.rounds };
     }
   };
   window.__admin = { Logic: Logic };
@@ -749,8 +743,9 @@ nav.tabs button{padding:10px 11px}
   MockDb.prototype.patch = function (path, obj) {
     var self = this;
     return this.later(function () {
-      Object.keys(obj).forEach(function (k) { self.check(path + "/" + k, obj[k]); });
-      Object.keys(obj).forEach(function (k) { self.set(path + "/" + k, obj[k]); });
+      function full(k) { return path ? path + "/" + k : k; }
+      Object.keys(obj).forEach(function (k) { self.check(full(k), obj[k]); });
+      Object.keys(obj).forEach(function (k) { self.set(full(k), obj[k]); });
       return obj;
     });
   };
@@ -1774,31 +1769,34 @@ nav.tabs button{padding:10px 11px}
       .catch(function (e) { note(errText(e) + " The round is locked, but the lock step didn't finish. Use Run the lock step again.", "bad"); loadSeason().then(renderAll); })
       .then(function () { S.busy = false; });
   }
-  // Locked first, so nobody can change a pick while this runs. Safe to run again.
+  // The lock step. Safe to run again. The round's status is set to locked first (one write), so no pick can arrive while this runs.
+  // Everything else (filled-in picks, the published picks, the done flag and, after Round 3, the table) goes in a
+  // single database update: it all happens or none of it does, so a closed browser can't leave a round half-locked.
   function runLockStep(rid) {
     return loadSeason().then(function () { return db.get(seasonPath() + "/picks/" + rid); }).then(function (fresh) {
       var picksNow = fresh || {}, plan = Logic.planLock(S.season, rid, picksNow);
       S.lockReport = plan.report;
-      return multi(seasonPath(), plan.updates).then(function () {
-        var merged = Logic.mergedPicks(S.season, rid, picksNow, plan.updates), pub = {}, pubAuto = {}, ties = tiesOf(rid), tieNames = {};
-        Logic.tieIds(ties).forEach(function (t) { tieNames[t] = { home: ties[t].home.short, away: ties[t].away.short }; });
-        Object.keys(merged).forEach(function (uid) {
-          var m = managers()[uid]; if (!m) return;
-          pub[m.name] = {};
-          Object.keys(merged[uid]).forEach(function (t) {
-            var pk = merged[uid][t]; pub[m.name][t] = pk.side;
-            // filled in at the lock (left blank, or over the limit and replaced), not chosen by the manager
-            if ((pk.auto || pk.overridden) && Logic.validSide(pk)) { (pubAuto[m.name] = pubAuto[m.name] || {})[t] = true; }
-          });
+      var merged = Logic.mergedPicks(S.season, rid, picksNow, plan.updates), pub = {}, pubAuto = {}, ties = tiesOf(rid), tieNames = {};
+      Logic.tieIds(ties).forEach(function (t) { tieNames[t] = { home: ties[t].home.short, away: ties[t].away.short }; });
+      Object.keys(merged).forEach(function (uid) {
+        var m = managers()[uid]; if (!m) return;
+        pub[m.name] = {};
+        Object.keys(merged[uid]).forEach(function (t) {
+          var pk = merged[uid][t]; pub[m.name][t] = pk.side;
+          // filled in at the lock (left blank, or over the limit and replaced), not chosen by the manager
+          if ((pk.auto || pk.overridden) && Logic.validSide(pk)) { (pubAuto[m.name] = pubAuto[m.name] || {})[t] = true; }
         });
-        var out = { name: rounds()[rid].name, ties: tieNames, picks: pub };
-        if (Object.keys(pubAuto).length) out.auto = pubAuto;
-        return db.put("kamikaze_fa_public/seasons/" + S.sid + "/rounds/" + rid, out);
-      }).then(function () {
-        var u = {}; u["rounds/" + rid + "/filled"] = true; u["rounds/" + rid + "/lockedAt"] = Date.now();
-        return multi(seasonPath(), u);
-      }).then(loadSeason).then(function () { return rid === "r3" && cfg().specials ? publishLeaderboard() : null; });
-    });
+      });
+      var out = { name: rounds()[rid].name, ties: tieNames, picks: pub };
+      if (Object.keys(pubAuto).length) out.auto = pubAuto;
+      var all = {}, base = seasonPath() + "/", pubBase = "kamikaze_fa_public/seasons/" + S.sid + "/";
+      Object.keys(plan.updates).forEach(function (k) { all[base + k] = plan.updates[k]; });
+      all[base + "rounds/" + rid + "/filled"] = true;
+      all[base + "rounds/" + rid + "/lockedAt"] = Date.now();
+      all[pubBase + "rounds/" + rid] = out;
+      if (rid === "r3" && cfg().specials) all[pubBase + "leaderboard"] = Logic.leaderboard(S.season);   // season picks become visible
+      return db.patch("", all);
+    }).then(loadSeason);
   }
 
   /* --- locked / finished: results --- */

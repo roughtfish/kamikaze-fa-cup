@@ -363,6 +363,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .rulesquick > b{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--go)}
 .rulesquick .ruleslist{margin-top:6px}
 .qrow td{color:var(--faint)} .qrow td.total{color:var(--muted)} .qrow small{font-size:11px;color:var(--faint);margin-left:4px}
+.verline{color:var(--faint);font-size:11.5px;text-align:center;padding:26px 16px 30px;font-family:var(--num)}
 </style>
 </head>
 <body>
@@ -437,10 +438,24 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   <div id="statsView" hidden></div>
   <div id="rulesView" hidden></div>
 </main>
+<footer class="wrap verline" id="verLine"></footer>
 
+<script src="kfa-logic.js?v=2026-11-27b"></script>
 <script>
 (function () {
   'use strict';
+
+  // Which version of this page is running, shown at the bottom so an old cached copy is easy to spot.
+  var PAGE_VERSION = "27 Nov 2026, 23:45";
+  (function () {
+    var el = document.getElementById("verLine");
+    var rules = window.KFA ? window.KFA.VERSION : "not loaded";
+    el.textContent = "Version " + PAGE_VERSION + " \u00b7 rules " + rules;
+  })();
+  if (!window.KFA) {
+    document.querySelector("main").innerHTML = '<div class="panel" style="margin-top:18px"><div class="empty"><b>Couldn\u2019t load the game\u2019s rules</b>The file kfa-logic.js is missing or didn\u2019t load. Reload the page; if it keeps happening, check kfa-logic.js has been uploaded next to this page.</div></div>';
+    return;
+  }
 
   /* ================= SETTINGS: edit these lines ================= */
   var CONFIG = {
@@ -484,7 +499,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
 
   /* ---------------- scoring helpers (same maths as the rules page) ---------------- */
-  function chanceOf(a, b, spread) { return 1 / (1 + Math.exp(-(b - a) / spread)); }
+  function chanceOf(a, b, spread) { return KFA.chance(a, b, spread); }
   function fmtPts(x) { return Number(x).toFixed(1); }
   function fmtChance(p) { var c = p * 100; if (c >= 99.5) return ">99%"; if (c < 1) return "<1%"; return Math.round(c) + "%"; }
   function tierClass(base) { return base < 2.5 ? "tier-safe" : base < 8 ? "tier-mid" : "tier-long"; }
@@ -710,9 +725,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     function demoClubs(ties) {
       var out = {};
       Object.keys(ties).forEach(function (t) { ["home", "away"].forEach(function (k) {
-        var sd = ties[t][k], c = { club: sd.club, short: sd.short, rank: sd.rank, cup: sd.rank >= 93 ? 100 : sd.rank <= 13 ? Math.round(3 * Math.exp((sd.rank - 1) / 5.5)) : Math.round(30 + (sd.rank - 14) * 69 / 78) };
+        var sd = ties[t][k], c = { club: sd.club, short: sd.short, rank: sd.rank, cup: KFA.cupBonus(sd.rank) };
         if (sd.crest) c.crest = sd.crest;
-        if (sd.rank > 20) c.dark = Math.round(2 / Math.max(0.95 - 0.0095 * (sd.rank - 21), 0.25)) / 2 + (sd.rank >= 69 ? 0.5 : 0);
+        if (sd.rank > 20) c.dark = KFA.darkBonus(sd.rank);
         out[sd.club] = c;
       }); });
       return out;
@@ -1082,7 +1097,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   function spLocked() { var r3 = roundById("r3"); return !!r3 && (r3.status === "locked" || r3.status === "resolved"); }
   function fmtBonus(x) { return Number.isInteger(x) ? String(x) : Number(x).toFixed(1); }
   // How far a club has gone in finished rounds.
-  var DARK_MULT = { r3: 1, r4: 2, r5: 3, qf: 4, sf: 5, f: 6 };   // Dark Horse bonus multiplier for a win in each round
+  var DARK_MULT = KFA.DARK_MULT;   // Dark Horse bonus multiplier for a win in each round
   function clubRun(key) {
     var wins = 0, champion = false, out = false, steps = 0;
     S.rounds.forEach(function (r) {
@@ -1717,13 +1732,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       L.push("Table after " + R.name + ": " + order.map(function (n) { return step.pos[n] + ". " + n + " " + fmt1(step.pts[n]); }).join(", ") + (D.mans.length > 5 ? ", ..." : "") + ".");
     }
     // how Q, the autopilot, did this round
-    var qPts = 0, qUsed = {}, max = S.cfg.maxUses;
-    D.rounds.forEach(function (RR) { if (D.rounds.indexOf(RR) > D.rounds.indexOf(R)) return; RR.ties.forEach(function (T) {
-      var first = T.home.rank <= T.away.rank ? "home" : "away", other = first === "home" ? "away" : "home", ch = null;
-      if ((qUsed[spKey(T[first])] || 0) < max) ch = first; else if ((qUsed[spKey(T[other])] || 0) < max) ch = other;
-      if (!ch) return; qUsed[spKey(T[ch])] = (qUsed[spKey(T[ch])] || 0) + 1;
-      if (RR === R && T.winner === ch) qPts += ch === "home" ? T.ptsHome : T.ptsAway;
-    }); });
+    var qPts = stAutopilot(D, R).rounds[R.id] || 0;
     var beat = Object.keys(tot).filter(function (n) { return tot[n] > qPts + 1e-9; }).length;
     L.push("Q, the autopilot, scored " + fmt1(qPts) + " this round. " + beat + " of " + D.mans.length + " managers beat him.");
     L.push("Full table: " + pageLink("table"));
@@ -1905,19 +1914,13 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   }
 
   /* --- fun extras --- */
-  function stAutopilot(D) {             // what leaving every tie to the auto-pick would have scored
-    var used = {}, pts = 0, max = S.cfg.maxUses;
-    D.rounds.forEach(function (R) { R.ties.forEach(function (T) {
-      var first = T.home.rank <= T.away.rank ? "home" : "away", other = first === "home" ? "away" : "home", ch = null;
-      if ((used[spKey(T[first])] || 0) < max) ch = first; else if ((used[spKey(T[other])] || 0) < max) ch = other;
-      if (!ch) return; used[spKey(T[ch])] = (used[spKey(T[ch])] || 0) + 1;
-      if (T.winner === ch) pts += ch === "home" ? T.ptsHome : T.ptsAway;
-    }); });
-    return pts;
+  function stAutopilot(D, upTo) {      // what leaving every tie to the auto-pick (Q) would have scored
+    var list = D.rounds.slice(0, upTo ? D.rounds.indexOf(upTo) + 1 : D.rounds.length).map(function (R) { return { id: R.id, ties: R.ties }; });
+    return KFA.autopilot(list, S.cfg.maxUses, spKey);
   }
   function stExtras(D) {
     if (!D.resolved.length) return "";
-    var auto = stAutopilot(D), tiePts = {};
+    var auto = stAutopilot(D).points, tiePts = {};
     D.mans.forEach(function (n) { tiePts[n] = stSum(stOf(D, n), function (p) { return p.pts || 0; }); });
     var beating = D.mans.filter(function (n) { return tiePts[n] > auto + 1e-9; });
     var out = stPanel("Beating Q", "", stNote("Q never makes a prediction and leaves every tie to the automatic pick. He would have <b>" + fmt1(auto) + "</b> points from ties, which would put him <b>" + ord(beating.length + 1) + "</b> of " + (D.mans.length + 1) + ". " +
