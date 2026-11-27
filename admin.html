@@ -792,7 +792,20 @@ nav.tabs button{padding:10px 11px}
 
   function loadSeason() {
     if (!S.sid) { S.season = {}; return Promise.resolve(); }
-    return db.get(seasonPath()).then(function (s) { S.season = s || {}; });
+    return db.get(seasonPath()).then(function (s) { S.season = s || {}; applyBadgeBank(); });
+  }
+  // Badges carried over from earlier seasons live in seasons/<id>/badges. A club that has no badge of its own
+  // borrows one from there, so it shows everywhere (and goes into new draws) without being looked up again.
+  function applyBadgeBank() {
+    var bank = S.season.badges || {}, reg = S.season.clubs || {};
+    Object.keys(reg).forEach(function (k) { if (!safeUrl(reg[k].crest) && safeUrl(bank[k])) reg[k].crest = bank[k]; });
+  }
+  // Every badge this season knows about: the carried-over ones plus any its clubs have.
+  function badgeBankOf(season) {
+    var out = {}, bank = (season && season.badges) || {}, reg = (season && season.clubs) || {};
+    Object.keys(bank).forEach(function (k) { if (safeUrl(bank[k])) out[k] = bank[k]; });
+    Object.keys(reg).forEach(function (k) { if (safeUrl(reg[k].crest)) out[k] = reg[k].crest; });
+    return out;
   }
 
   function note(text, kind) {
@@ -975,6 +988,8 @@ nav.tabs button{padding:10px 11px}
       if (!existing) updates["rounds/" + d.id] = { name: d.name, mult: mult, status: "draft", locksAt: 0 };
       else if (existing.status === "draft") updates["rounds/" + d.id + "/mult"] = mult;
     });
+    var carried = isNew ? badgeBankOf(S.season) : null;
+    if (carried && Object.keys(carried).length) updates.badges = carried;
     if (isNew && S.sid && !confirm("Make " + id + " the live season? Players will see it instead of " + S.sid + ", and " + S.sid + " will stop being shown to them.")) return;
     S.busy = true;
     (isNew ? db.get(base) : Promise.resolve(null)).then(function (existingSeason) {
@@ -983,7 +998,7 @@ nav.tabs button{padding:10px 11px}
     }).then(function () { return db.put("kamikaze_fa_public/seasons/" + id + "/config", pub); })
       .then(function () { return isNew ? db.put("kamikaze_fa/activeSeasonId", id) : null; })
       .then(function () { S.sid = id; S.newSeason = false; S.round = "r3"; S.draw = null; return loadSeason(); })
-      .then(function () { renderAll(); note(isNew ? "Season created and set live. Players can join with the code " + code + "." : "Changes saved.", "ok"); })
+      .then(function () { renderAll(); note(isNew ? "Season created and set live. Players can join with the code " + code + "." + (carried && Object.keys(carried).length ? " " + Object.keys(carried).length + " club badges were carried over from the last season." : "") : "Changes saved.", "ok"); })
       .catch(function (e) { note(e && e.code === "SEASON_EXISTS" ? "A season with that ID already exists. Pick a different ID." : errText(e), "bad"); }).then(function () { S.busy = false; });
   }
   $("seasonView").addEventListener("click", function (e) {
@@ -1084,7 +1099,7 @@ nav.tabs button{padding:10px 11px}
         nl.map(function (c) { return "<tr><td>" + esc(c.name) + '</td><td class="num"><button type="button" class="minibtn" data-rmclub="' + esc(c.key) + '">Remove</button></td></tr>'; }).join("") + "</table></div>" : "") +
       "</div></div>" +
       '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Club badges</h2><span class="hint">' + noBadge.length + " of " + keys.length + " without one</span></div>" +
-      '<div class="adminbox"><p class="hint" style="margin:0">Premier League and Championship badges arrive with their tables. For everyone else, this looks each club up by name on TheSportsDB and saves the badge it finds. It takes about three seconds a club and pauses by itself if TheSportsDB asks it to slow down, and some small clubs won\'t be found, so they keep their initials. Draws you\'ve already saved keep the badges they were saved with.</p>' +
+      '<div class="adminbox"><p class="hint" style="margin:0">Premier League and Championship badges arrive with their tables. For everyone else, this looks each club up by name on TheSportsDB and saves the badge it finds. It takes about three seconds a club and pauses by itself if TheSportsDB asks it to slow down, and some small clubs won\'t be found, so they keep their initials. Draws you\'ve already saved keep the badges they were saved with. Badges found here are carried over to the next season you start, so they only need finding once.</p>' +
       '<div class="btnrow"><button type="button" class="btn small" id="bdFind"' + (noBadge.length && auto && !S.badgeRun ? "" : " disabled") + '>Find missing badges</button></div><div id="bdOut">' + (S.badgeReport || "") + "</div></div></div>" +
       (list.length ? '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Clubs</h2></div><div style="max-height:320px;overflow:auto;padding:0 16px 12px"><table class="rulestable" style="max-width:none;width:100%"><tr><th>Pos</th><th>Club</th><th class="num"></th></tr>' +
         list.map(function (c) { return "<tr><td>" + c.rank + '</td><td><span style="display:inline-flex;align-items:center;gap:8px">' + crestHTML({ crest: reg[c.key].crest, short: c.name }, true) + esc(c.name) + "</span>" + (c.rank > NONLEAGUE_RANK ? ' <span class="raw">(not in any division)</span>' : "") + '</td><td class="num"><button type="button" class="minibtn" data-rmclub="' + esc(c.key) + '">Remove</button></td></tr>'; }).join("") + "</table></div></div>" : "");
@@ -1213,8 +1228,8 @@ nav.tabs button{padding:10px 11px}
     return h;
   }
   function setBadge(key, url) {
-    var u = {}; u["clubs/" + key + "/crest"] = url || null;
-    return multi(seasonPath(), u).then(function () { if (registry()[key]) { if (url) registry()[key].crest = url; else delete registry()[key].crest; } });
+    var u = {}; u["clubs/" + key + "/crest"] = url || null; u["badges/" + key] = url || null;
+    return multi(seasonPath(), u).then(function () { if (registry()[key]) { if (url) registry()[key].crest = url; else delete registry()[key].crest; } S.season.badges = S.season.badges || {}; if (url) S.season.badges[key] = url; else delete S.season.badges[key]; });
   }
   function findBadges() {
     if (S.badgeRun) return;
@@ -1911,7 +1926,7 @@ nav.tabs button{padding:10px 11px}
   /* ---------------- start ---------------- */
   if (DEMO) $("banner").innerHTML = '<div class="demobanner">Demo data. Sign in with <b>admin@example.com</b> / <b>admin1234</b>. Nothing here touches your real database.</div>';
   db = DEMO ? new MockDb(buildDemoSeed()) : new RestDb(CONFIG.DB_URL);
-  if (DEMO) window.__admin.mock = { db: db, auth: Authn };
+  if (DEMO) window.__admin.mock = { db: db, auth: Authn, reload: function () { return loadSeason().then(renderAll); } };
   boot();
 })();
 </script>
