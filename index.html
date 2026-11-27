@@ -50,6 +50,12 @@ header.top{border-bottom:1px solid var(--line-soft);
 .chip{font-family:var(--disp);text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;
   padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);
   display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.mast{flex-wrap:wrap;row-gap:10px}
+.who{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}
+.who .chip{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.who .chip #meText{overflow:hidden;text-overflow:ellipsis}
+/* On a phone the name, score and Sign out drop to their own row under the title, instead of pushing the page sideways */
+@media (max-width:520px){ .mast .spacer{display:none} .who{flex-basis:100%;justify-content:space-between} }
 .chip .dot{width:7px;height:7px;border-radius:50%;background:var(--go);box-shadow:0 0 8px var(--go)}
 
 main{padding-top:18px}
@@ -375,8 +381,10 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       <div class="sub">FA Cup · Giant-killer</div>
     </div>
     <div class="spacer"></div>
-    <span class="chip" id="meChip" hidden><span class="dot"></span><span id="meText"></span></span>
-    <button type="button" class="linkbtn" id="signOut" hidden>Sign out</button>
+    <div class="who">
+      <span class="chip" id="meChip" hidden><span class="dot"></span><span id="meText"></span></span>
+      <button type="button" class="linkbtn" id="signOut" hidden>Sign out</button>
+    </div>
   </div>
   <div class="wrap">
     <nav class="tabs" id="tabs" hidden>
