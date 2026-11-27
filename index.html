@@ -819,7 +819,8 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       $("meChip").hidden = false; $("signOut").hidden = false; $("tabs").hidden = false;
       if (!quiet) { $("pickView").hidden = false; $("tabs").querySelector('[data-tab="pick"]').click(); }
       renderAll();
-      if (!loadApp.timer) loadApp.timer = setInterval(tick, REFRESH_MS < 30000 ? REFRESH_MS : 30000);
+      // The countdown is checked every 5 seconds so it flips to "Time's up" promptly; the data still refreshes every 30.
+      if (!loadApp.timer) loadApp.timer = setInterval(tick, Math.min(REFRESH_MS, 5000));
     });
   }
 
@@ -827,8 +828,8 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   var refreshing = false;
   function tick() {
     var r = roundById(S.view), e = !!r && isEditable(r);
-    if (S.lastEditable !== undefined && e !== S.lastEditable) renderPick();     // the deadline has passed
-    S.lastEditable = e;
+    if (S.lastEditable !== undefined && e !== S.lastEditable && !$("pickView").hidden) renderPick();     // the deadline has passed
+    else S.lastEditable = e;
     renderDeadline();
     if (Date.now() - (tick.last || 0) >= REFRESH_MS - 50) { tick.last = Date.now(); quietRefresh(); }
   }
@@ -846,7 +847,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       });
     }).catch(function () { /* try again next time */ }).then(function () { refreshing = false; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) quietRefresh(); });
+  // Phones pause timers while the screen is off or the tab is in the background, so catch up as soon as the page is looked at again.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && S.who) { tick(); quietRefresh(); } });
+  window.addEventListener("pageshow", function () { if (S.who) tick(); });
 
   // The live season can change while a page is open, so ask again whenever someone signs in or joins.
   function refreshSeason() {
@@ -1315,6 +1318,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       return;
     }
     var editable = isEditable(round), used = usedBefore(round.id), ids = tieIds(round);
+    S.lastEditable = editable;                // so the timer knows to redraw the moment this round's deadline passes
     loadPublished(round);
     renderDeadline();
     var html = "", called = 0, needed = 0, potential = 0;
