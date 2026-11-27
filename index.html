@@ -362,6 +362,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .rulesquick{margin:14px 0 4px;padding:12px 14px 4px;border:1px solid var(--go-dim, var(--line));border-radius:12px;background:var(--panel-2)}
 .rulesquick > b{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--go)}
 .rulesquick .ruleslist{margin-top:6px}
+.qrow td{color:var(--faint)} .qrow td.total{color:var(--muted)} .qrow small{font-size:11px;color:var(--faint);margin-left:4px}
 </style>
 </head>
 <body>
@@ -765,6 +766,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
           { name: "Dave", points: 73.4, correct: 9, bestGap: 73, bestGapClub: "Grimsby", rounds: { r3: 45.0, r4: 26.4 }, cup: 0, cupClub: "Arsenal", dark: 2, darkClub: "Grimsby" },
           { name: "Demo Manager", points: 38.3, correct: 5, bestGap: 25, bestGapClub: "Halifax", rounds: { r3: 33.3, r4: 1.0 }, cup: 0, cupClub: "Man City", dark: 4, darkClub: "Halifax" },
           { name: "Sam", points: 27.1, correct: 7, bestGap: 12, bestGapClub: "Leeds", rounds: { r3: 12.7, r4: 14.4 }, cup: 0, cupClub: "Sunderland", dark: 0, darkClub: "" },
+          { name: "Q", q: true, points: 30.2, correct: 6, bestGap: 0, bestGapClub: "", rounds: { r3: 26.0, r4: 4.2 } },
           { name: "Priya", points: 12.5, correct: 5, bestGap: 0, bestGapClub: "", rounds: { r3: 7.0, r4: 5.5 }, cup: 0, cupClub: "Liverpool", dark: 0, darkClub: "Bradford" }
         ]
       } } }
@@ -1440,22 +1442,24 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     box.innerHTML = bar + '<div class="panel" style="margin-top:18px"><div class="phead"><h2>Leaderboard</h2></div><div class="empty"><b>Loading</b></div></div>';
     db.get("kamikaze_fa_public/seasons/" + S.sid + "/leaderboard").then(function (lb) {
       var rows = lb ? (Array.isArray(lb) ? lb : Object.keys(lb).map(function (k) { return lb[k]; })) : [];
-      rows = rows.filter(Boolean).sort(function (a, b) { return b.points - a.points; });
+      rows = rows.filter(Boolean).sort(function (a, b) { return b.points - a.points || (a.q ? 1 : b.q ? -1 : 0); });
+      var hasQ = rows.some(function (r) { return r.q; });
       if (!rows.length) { box.querySelector(".empty").innerHTML = "<b>Nothing yet</b>Scores appear here once the first round is scored."; return; }
       var LB_LABEL = { r3: "R3", r4: "R4", r5: "R5", qf: "QF", sf: "SF", f: "Final" };
       var ids = CONFIG.ROUND_IDS.filter(function (id) { return rows.some(function (r) { return r.rounds && r.rounds[id] !== undefined; }); });
-      var top = {}; ids.forEach(function (id) { top[id] = Math.max.apply(null, rows.map(function (r) { return (r.rounds && r.rounds[id]) || 0; })); });
+      var top = {}; ids.forEach(function (id) { top[id] = Math.max.apply(null, rows.filter(function (r) { return !r.q; }).map(function (r) { return (r.rounds && r.rounds[id]) || 0; }).concat([0])); });
       var sp = rows.some(function (r) { return r.cupClub || r.darkClub; });
       function spTd(pts, club) { return '<td class="n' + (pts ? " top" : "") + '">' + (club ? (pts ? fmt1(pts) : "0") + "<small>" + esc(club) + "</small>" : "-") + "</td>"; }
       box.innerHTML = bar + '<div class="panel" style="margin-top:18px"><div class="phead"><h2>Leaderboard</h2>' + (ids.length ? '<span class="hint">Points in each finished round</span>' : "") + '</div><div class="lbwrap">' +
         '<table class="lbtable"><tr><th class="sticky s1">#</th><th class="sticky s2">Manager</th><th class="n total">Total</th>' +
         ids.map(function (id) { return '<th class="n">' + LB_LABEL[id] + "</th>"; }).join("") + (sp ? '<th class="n">Cup Winner</th><th class="n">Dark Horse</th>' : "") + '<th class="n">Correct</th><th class="n">Biggest gap</th></tr>' +
-        rows.map(function (r, i) {
-          return '<tr class="' + (r.name === meName ? "me" : "") + '"><td class="pos sticky s1">' + (i + 1) + '</td><td class="sticky s2">' + esc(r.name) + '</td><td class="n total">' + fmt1(r.points || 0) + "</td>" +
-            ids.map(function (id) { var v = (r.rounds && r.rounds[id]) || 0; return '<td class="n' + (v > 0 && v === top[id] ? " top" : "") + '">' + (v ? fmt1(v) : "0") + "</td>"; }).join("") +
+        (function () { var n = 0; return rows.map(function (r) {
+          if (!r.q) n++;
+          return '<tr class="' + (r.q ? "qrow" : r.name === meName ? "me" : "") + '"><td class="pos sticky s1">' + (r.q ? "-" : n) + '</td><td class="sticky s2">' + (r.q ? "Q <small>autopilot</small>" : esc(r.name)) + '</td><td class="n total">' + fmt1(r.points || 0) + "</td>" +
+            ids.map(function (id) { var v = (r.rounds && r.rounds[id]) || 0; return '<td class="n' + (v > 0 && v === top[id] && !r.q ? " top" : "") + '">' + (v ? fmt1(v) : "0") + "</td>"; }).join("") +
             (sp ? spTd(r.cup, r.cupClub) + spTd(r.dark, r.darkClub) : "") +
             '<td class="n">' + (r.correct || 0) + '</td><td class="n">' + (r.bestGap ? r.bestGap + "<small>" + esc(r.bestGapClub || "") + "</small>" : "-") + "</td></tr>";
-        }).join("") + '</table></div><p class="hint" style="padding:10px 16px 14px;margin:0">Biggest gap: the most league places between the two clubs in a tie where you backed the lower-placed club and it went through.' + (sp ? " Cup Winner and Dark Horse show each manager\u2019s season picks and the bonus points they have earned so far." : "") + "</p></div>";
+        }).join(""); })() + '</table></div><p class="hint" style="padding:10px 16px 14px;margin:0">Biggest gap: the most league places between the two clubs in a tie where you backed the lower-placed club and it went through.' + (hasQ ? " Q is the autopilot: he never predicts and takes the automatic pick on every tie. He\u2019s there to beat, and can\u2019t win." : "") + (sp ? " Cup Winner and Dark Horse show each manager\u2019s season picks and the bonus points they have earned so far." : "") + "</p></div>";
     }).catch(function () {
       box.querySelector(".empty").innerHTML = "<b>Couldn't load the table</b>Try again in a moment.";
     });
@@ -1585,7 +1589,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       picks.push({ n: n, R: R, T: T, side: side, club: me, opp: opp, potential: potential, decided: !!T.winner,
         won: T.winner ? T.winner === side : null, pts: T.winner === side ? potential : 0, dog: me.rank > opp.rank, gap: me.rank - opp.rank, auto: !!T.auto[n] });
     }); }); });
-    var rows = lb ? (Array.isArray(lb) ? lb : Object.keys(lb).map(function (k) { return lb[k]; })).filter(Boolean) : [], lbBy = {};
+    var rows = lb ? (Array.isArray(lb) ? lb : Object.keys(lb).map(function (k) { return lb[k]; })).filter(function (r) { return r && !r.q; }) : [], lbBy = {};
     rows.forEach(function (r) { lbBy[r.name] = r; names[r.name] = 1; });
     return { rounds: rounds, resolved: rounds.filter(function (R) { return R.resolved; }), mans: Object.keys(names).sort(function (a, b) { return a.localeCompare(b); }), picks: picks, lb: lbBy };
   }
@@ -1712,6 +1716,16 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       var order = D.mans.slice().sort(function (a, b) { return step.pos[a] - step.pos[b]; }).slice(0, 5);
       L.push("Table after " + R.name + ": " + order.map(function (n) { return step.pos[n] + ". " + n + " " + fmt1(step.pts[n]); }).join(", ") + (D.mans.length > 5 ? ", ..." : "") + ".");
     }
+    // how Q, the autopilot, did this round
+    var qPts = 0, qUsed = {}, max = S.cfg.maxUses;
+    D.rounds.forEach(function (RR) { if (D.rounds.indexOf(RR) > D.rounds.indexOf(R)) return; RR.ties.forEach(function (T) {
+      var first = T.home.rank <= T.away.rank ? "home" : "away", other = first === "home" ? "away" : "home", ch = null;
+      if ((qUsed[spKey(T[first])] || 0) < max) ch = first; else if ((qUsed[spKey(T[other])] || 0) < max) ch = other;
+      if (!ch) return; qUsed[spKey(T[ch])] = (qUsed[spKey(T[ch])] || 0) + 1;
+      if (RR === R && T.winner === ch) qPts += ch === "home" ? T.ptsHome : T.ptsAway;
+    }); });
+    var beat = Object.keys(tot).filter(function (n) { return tot[n] > qPts + 1e-9; }).length;
+    L.push("Q, the autopilot, scored " + fmt1(qPts) + " this round. " + beat + " of " + D.mans.length + " managers beat him.");
     L.push("Full table: " + pageLink("table"));
     return L.join("\n");
   }
@@ -1906,8 +1920,8 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     var auto = stAutopilot(D), tiePts = {};
     D.mans.forEach(function (n) { tiePts[n] = stSum(stOf(D, n), function (p) { return p.pts || 0; }); });
     var beating = D.mans.filter(function (n) { return tiePts[n] > auto + 1e-9; });
-    var out = stPanel("Beating Q", "", stNote("Q never makes a prediction and leaves every tie to the automatic pick. Q would have <b>" + fmt1(auto) + "</b> points from ties, which would put Q <b>" + ord(beating.length + 1) + "</b> of " + (D.mans.length + 1) + ". " +
-      (beating.length ? beating.length + " of " + D.mans.length + " managers are beating Q: " + beating.sort(function (a, b) { return tiePts[b] - tiePts[a]; }).map(stName).join(", ") + "." : "Nobody is beating Q yet.") + " Season picks aren't counted here."));
+    var out = stPanel("Beating Q", "", stNote("Q never makes a prediction and leaves every tie to the automatic pick. He would have <b>" + fmt1(auto) + "</b> points from ties, which would put him <b>" + ord(beating.length + 1) + "</b> of " + (D.mans.length + 1) + ". " +
+      (beating.length ? beating.length + " of " + D.mans.length + " managers are beating him: " + beating.sort(function (a, b) { return tiePts[b] - tiePts[a]; }).map(stName).join(", ") + "." : "Nobody is beating him yet.") + " Season picks aren't counted here."));
     var st = stStyleRows(D), awards = [];
     function best(list, f, min) { var top = null; list.forEach(function (r) { var v = f(r); if (v === null || v === undefined || isNaN(v)) return; if (!top || v > top.v) top = { v: v, n: [r.n] }; else if (v === top.v) top.n.push(r.n); }); return top && top.v > (min || 0) ? top : null; }
     var gk = null; D.picks.forEach(function (p) { if (p.won && p.dog && !p.auto && (!gk || p.gap > gk.gap)) gk = p; });

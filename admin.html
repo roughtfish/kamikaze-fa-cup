@@ -296,6 +296,7 @@ nav.tabs button{padding:10px 11px}
 .rulesquick{margin:14px 0 4px;padding:12px 14px 4px;border:1px solid var(--go-dim, var(--line));border-radius:12px;background:var(--panel-2)}
 .rulesquick > b{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--go)}
 .rulesquick .ruleslist{margin-top:6px}
+.qrow td{color:var(--faint)} .qrow td.total{color:var(--muted)} .qrow small{font-size:11px;color:var(--faint);margin-left:4px}
 </style>
 </head>
 <body>
@@ -576,8 +577,30 @@ nav.tabs button{padding:10px 11px}
         row.points = round2(row.points); row.bestCall = round2(row.bestCall);
         return row;
       });
-      rows.sort(function (a, b) { return b.points - a.points || b.correct - a.correct || b.bestGap - a.bestGap || a.name.localeCompare(b.name); });
+      if ((season.config || {}).showQ !== false && rows.length) rows.push(Logic.qRow(season));
+      rows.sort(function (a, b) { return b.points - a.points || b.correct - a.correct || b.bestGap - a.bestGap || (a.q ? 1 : b.q ? -1 : a.name.localeCompare(b.name)); });
       return rows;
+    },
+    // Q: the autopilot. He never predicts; every tie goes to the automatic pick (the higher-ranked team, or the other if
+    // that one is used up), with the same uses limit and multipliers. No season picks. Shown on the table, can't win.
+    qRow: function (season) {
+      var max = ((season.config || {}).maxUses) || DEFAULT_CFG.maxUses, used = {};
+      var row = { name: "Q", q: true, points: 0, correct: 0, bestCall: 0, bestGap: 0, bestGapClub: "", rounds: {} };
+      ROUND_ORDER.forEach(function (rid) {
+        var r = (season.rounds || {})[rid]; if (!r || r.status !== "resolved") return;
+        var ties = (season.ties || {})[rid] || {}, pts = 0;
+        Logic.tieIds(ties).forEach(function (tid) {
+          var tie = ties[tid], ch = Logic.autoChoice(tie, used, max); if (!ch) return;
+          var club = Logic.clubOf(tie, ch); used[club] = (used[club] || 0) + 1;
+          if (tie.winner !== ch) return;
+          var p = ch === "home" ? tie.ptsHome : tie.ptsAway, other = ch === "home" ? "away" : "home", gap = tie[ch].rank - tie[other].rank;
+          pts += p; row.correct++; if (p > row.bestCall) row.bestCall = p;
+          if (gap > row.bestGap) { row.bestGap = gap; row.bestGapClub = tie[ch].short || tie[ch].club || ""; }
+        });
+        row.rounds[rid] = round2(pts); row.points += pts;
+      });
+      row.points = round2(row.points); row.bestCall = round2(row.bestCall);
+      return row;
     }
   };
   window.__admin = { Logic: Logic };
@@ -990,6 +1013,8 @@ nav.tabs button{padding:10px 11px}
       '<p class="hint" style="margin:0">Uses per team, the cap and the spread are the numbers on the Rules tab. Change them before the first round opens. After that they change how later rounds are scored, so leave them.</p>' +
       '<label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input id="sSpecials" type="checkbox" style="width:20px;height:20px;padding:0;flex:0 0 auto;accent-color:var(--go)"' + (c.specials ? " checked" : "") + (has && (rounds().r3 || {}).status && rounds().r3.status !== "draft" ? " disabled" : "") + '><span>Season picks: Cup Winner and Dark Horse</span></label>' +
       '<p class="hint" style="margin:0">With season picks on, each player names a Cup Winner and a Dark Horse before Round 3 locks. The bonus for every club is fixed when you open Round 3, so this can\'t be changed after that.</p>' +
+      '<label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input id="sShowQ" type="checkbox" style="width:20px;height:20px;padding:0;flex:0 0 auto;accent-color:var(--go)"' + (c.showQ !== false ? " checked" : "") + "><span>Show Q, the autopilot, on the table</span></label>" +
+      '<p class="hint" style="margin:0">Q never predicts: he takes the automatic pick on every tie. He sits on the table greyed out as a benchmark and can\'t win.</p>' +
       (has && (S.season.specials || {}).clubs ? '<div class="btnrow"><button type="button" class="btn small secondary" id="sCupRecalc">Update season pick bonuses to the current scale</button></div>' : "") +
       '<h3 style="font-family:var(--disp);text-transform:uppercase;letter-spacing:.05em;font-size:15px;margin:10px 0 0;color:var(--ink)">Round multipliers</h3>' +
       '<p class="hint" style="margin:0">These multiply the points for tie picks in each round. They don\'t affect Cup Winner or Dark Horse bonuses.</p>' +
@@ -1050,11 +1075,11 @@ nav.tabs button{padding:10px 11px}
 
   function saveSeason() {
     var id = ($("sId").value || "").trim(), code = ($("sCode").value || "").trim().toUpperCase();
-    var c = { maxUses: parseInt($("sMax").value, 10), cap: parseFloat($("sCap").value), spread: parseFloat($("sSpread").value), specials: !!$("sSpecials").checked };
+    var c = { maxUses: parseInt($("sMax").value, 10), cap: parseFloat($("sCap").value), spread: parseFloat($("sSpread").value), specials: !!$("sSpecials").checked, showQ: !!$("sShowQ").checked };
     if (!/^[A-Za-z0-9]{2,20}$/.test(id)) return note("The season ID needs 2 to 20 letters or numbers.", "bad");
     if (!/^[A-Z0-9]{3,12}$/.test(code)) return note("The join code needs 3 to 12 capital letters or numbers.", "bad");
     if (!(c.maxUses >= 1 && c.cap >= 5 && c.spread >= 5)) return note("Check the numbers: uses at least 1, cap at least 5, spread at least 5.", "bad");
-    var isNew = !S.sid || S.newSeason, base = "kamikaze_fa/seasons/" + id, updates = { joinCode: code, config: c }, pub = { maxUses: c.maxUses, cap: c.cap, spread: c.spread, specials: c.specials };
+    var isNew = !S.sid || S.newSeason, base = "kamikaze_fa/seasons/" + id, updates = { joinCode: code, config: c }, pub = { maxUses: c.maxUses, cap: c.cap, spread: c.spread, specials: c.specials, showQ: c.showQ };
     ROUND_DEFS.forEach(function (d) {
       var existing = isNew ? null : ((S.season.rounds || {})[d.id]);
       var input = document.querySelector('[data-mult="' + d.id + '"]'), mult = input ? parseFloat(input.value) || d.mult : d.mult;
@@ -1071,6 +1096,7 @@ nav.tabs button{padding:10px 11px}
     }).then(function () { return db.put("kamikaze_fa_public/seasons/" + id + "/config", pub); })
       .then(function () { return isNew ? db.put("kamikaze_fa/activeSeasonId", id) : null; })
       .then(function () { S.sid = id; S.newSeason = false; S.round = "r3"; S.draw = null; return loadSeason(); })
+      .then(function () { return !isNew && Object.keys(rounds()).some(function (k) { return rounds()[k].status === "resolved"; }) ? publishLeaderboard() : null; })
       .then(function () { renderAll(); note(isNew ? "Season created and set live. Players can join with the code " + code + "." + (carried && Object.keys(carried).length ? " " + Object.keys(carried).length + " club badges were carried over from the last season." : "") : "Changes saved.", "ok"); })
       .catch(function (e) { note(e && e.code === "SEASON_EXISTS" ? "A season with that ID already exists. Pick a different ID." : errText(e), "bad"); }).then(function () { S.busy = false; });
   }
@@ -1869,17 +1895,18 @@ nav.tabs button{padding:10px 11px}
   function fmt1(x) { return Number(x).toFixed(1); }
   function lbTableHTML(rows) {
     var ids = ROUND_DEFS.map(function (d) { return d.id; }).filter(function (id) { return rows.some(function (r) { return r.rounds && r.rounds[id] !== undefined; }); });
-    var top = {}; ids.forEach(function (id) { top[id] = Math.max.apply(null, rows.map(function (r) { return (r.rounds && r.rounds[id]) || 0; })); });
+    var top = {}; ids.forEach(function (id) { top[id] = Math.max.apply(null, rows.filter(function (r) { return !r.q; }).map(function (r) { return (r.rounds && r.rounds[id]) || 0; }).concat([0])); });
     var sp = rows.some(function (r) { return r.cupClub || r.darkClub; });
     function spTd(pts, club) { return '<td class="n' + (pts ? " top" : "") + '">' + (club ? (pts ? fmt1(pts) : "0") + "<small>" + esc(club) + "</small>" : "-") + "</td>"; }
     return '<div class="lbwrap"><table class="lbtable"><tr><th class="sticky s1">#</th><th class="sticky s2">Manager</th><th class="n total">Total</th>' +
       ids.map(function (id) { return '<th class="n">' + LB_LABEL[id] + "</th>"; }).join("") + (sp ? '<th class="n">Cup Winner</th><th class="n">Dark Horse</th>' : "") + '<th class="n">Correct</th><th class="n">Biggest gap</th></tr>' +
-      rows.map(function (r, i) {
-        return '<tr><td class="pos sticky s1">' + (i + 1) + '</td><td class="sticky s2">' + esc(r.name) + '</td><td class="n total">' + fmt1(r.points) + "</td>" +
-          ids.map(function (id) { var v = (r.rounds && r.rounds[id]) || 0; return '<td class="n' + (v > 0 && v === top[id] ? " top" : "") + '">' + (v ? fmt1(v) : "0") + "</td>"; }).join("") +
+      (function () { var n = 0; return rows.map(function (r) {
+        if (!r.q) n++;
+        return '<tr' + (r.q ? ' class="qrow"' : "") + '><td class="pos sticky s1">' + (r.q ? "-" : n) + '</td><td class="sticky s2">' + (r.q ? "Q <small>autopilot</small>" : esc(r.name)) + '</td><td class="n total">' + fmt1(r.points) + "</td>" +
+          ids.map(function (id) { var v = (r.rounds && r.rounds[id]) || 0; return '<td class="n' + (v > 0 && v === top[id] && !r.q ? " top" : "") + '">' + (v ? fmt1(v) : "0") + "</td>"; }).join("") +
           (sp ? spTd(r.cup, r.cupClub) + spTd(r.dark, r.darkClub) : "") +
           '<td class="n">' + r.correct + '</td><td class="n">' + (r.bestGap ? r.bestGap + "<small>" + esc(r.bestGapClub || "") + "</small>" : "-") + "</td></tr>";
-      }).join("") + "</table></div>";
+      }).join(""); })() + "</table></div>";
   }
 
   /* ---------------- Rules tab: the same text players see ---------------- */
