@@ -298,6 +298,10 @@ nav.tabs button{padding:10px 11px}
 .rulesquick .ruleslist{margin-top:6px}
 .qrow td{color:var(--faint)} .qrow td.total{color:var(--muted)} .qrow small{font-size:11px;color:var(--faint);margin-left:4px}
 .verline{color:var(--faint);font-size:11.5px;text-align:center;padding:26px 16px 30px;font-family:var(--num)}
+.sharebox{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line-soft)} .sharebox:first-child{border-top:0;padding-top:0}
+.sharehead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sharebox textarea{width:100%;box-sizing:border-box;font-family:var(--num);font-size:12.5px;line-height:1.45;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);resize:vertical}
+.sharebox .spstate{color:var(--go);font-size:13px}
 </style>
 </head>
 <body>
@@ -1821,6 +1825,10 @@ nav.tabs button{padding:10px 11px}
       (Object.keys(pendingWinners).length ? '<p class="hint" role="status" style="margin:0;color:var(--warn)">You have changes that aren\u2019t saved yet.</p>' : "") +
       (r.status === "resolved" ? '<p class="hint" style="margin:0">Entered a result wrong? Press the right team above, then Save and recalculate the table. If the round was marked finished too early, reopen it: its points come off the table until you mark it finished again.</p>' +
         '<div class="btnrow"><button type="button" class="btn small secondary" id="rReopen">Reopen this round\u2019s results</button></div>' : "") +
+      "</div></div>" +
+      '<div class="panel" style="margin-top:14px"><div class="phead"><h2>Share to WhatsApp</h2><span class="hint">' + esc(r.name) + "</span></div><div class=\"adminbox\">" +
+      (r.status === "resolved" ? shareBox("recap", "Round recap", recapMessage(rid)) : "") +
+      (r.filled ? shareBox("picks", "Everyone\u2019s picks", picksMessage(rid)) : '<p class="hint" style="margin:0">Everyone\u2019s picks can be shared once the lock step has finished.</p>') +
       "</div></div>";
   }
   var pendingWinners = {};
@@ -1932,6 +1940,106 @@ nav.tabs button{padding:10px 11px}
       }).join(""); })() + "</table></div>";
   }
 
+
+  /* ---------------- sharing to WhatsApp ---------------- */
+  // Plain-text messages for a group chat. Each comes with "Open in WhatsApp" (the app on a phone, WhatsApp Web on a
+  // computer, with the message ready to send) and "Copy".
+  var SHARE = {};
+  function playLink(extra) { return location.href.split(/[?#]/)[0].replace(/[^/]*$/, "") + (extra ? "?" + extra : ""); }
+  function shareBox(id, title, text) {
+    SHARE[id] = text;
+    return '<div class="sharebox"><div class="sharehead"><b>' + esc(title) + '</b><span class="hint">' + text.split("\n").length + ' lines</span></div>' +
+      '<textarea readonly spellcheck="false" rows="' + Math.min(10, text.split("\n").length + 1) + '" data-sharetext="' + id + '">' + esc(text) + "</textarea>" +
+      '<div class="btnrow"><a class="btn small" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(text) + '">Open in WhatsApp</a>' +
+      '<button type="button" class="btn small secondary" data-sharecopy="' + id + '">Copy</button><span class="spstate" data-shareout="' + id + '"></span></div></div>';
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-sharecopy]"); if (!b) return;
+    var id = b.getAttribute("data-sharecopy"), text = SHARE[id], out = document.querySelector('[data-shareout="' + id + '"]');
+    var done = function () { if (out) out.textContent = "Copied."; };
+    var manual = function () { var t = document.querySelector('[data-sharetext="' + id + '"]'); if (t) { t.focus(); t.select(); } if (out) out.textContent = "Selected: press Ctrl+C (or Copy on your phone)."; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, manual); else manual();
+  });
+  function ptxt(x) { return Number(x).toFixed(1); }
+  // The table as it stood after a given round (later rounds left out), for the table and recap messages.
+  function seasonUpTo(rid) {
+    var copy = JSON.parse(JSON.stringify(S.season)), idx = ROUND_ORDER.indexOf(rid);
+    ROUND_ORDER.forEach(function (id, i) { if (i > idx && copy.rounds && copy.rounds[id] && copy.rounds[id].status === "resolved") copy.rounds[id].status = "locked"; });
+    return copy;
+  }
+  function tableLines(lb, limit) {
+    var n = 0, lines = [];
+    lb.forEach(function (r) {
+      if (limit && n >= limit && !r.q) return;
+      if (r.q) { if (!limit || n < limit) lines.push("-  Q (autopilot) " + ptxt(r.points)); return; }
+      n++; lines.push(n + ". " + r.name + " " + ptxt(r.points));
+    });
+    var real = lb.filter(function (r) { return !r.q; }).length;
+    if (limit && real > limit) lines.push("... and " + (real - limit) + " more");
+    return lines;
+  }
+  function lastFinished() { var ids = ROUND_ORDER.filter(function (id) { return rounds()[id] && rounds()[id].status === "resolved"; }); return ids[ids.length - 1]; }
+  function tableMessage() {
+    var rid = lastFinished(); if (!rid) return "";
+    return ["Kamikaze FA Cup: table after " + rounds()[rid].name].concat(tableLines(Logic.leaderboard(S.season))).concat(["", "Full table: " + playLink("table")]).join("\n");
+  }
+  function picksMessage(rid) {
+    var r = rounds()[rid], ties = tiesOf(rid), picks = (S.season.picks || {})[rid] || {}, mgrs = managerList(), anyAuto = false;
+    var L = ["Kamikaze FA Cup: " + r.name + " picks", ""];
+    Logic.tieIds(ties).forEach(function (tid) {
+      var t = ties[tid], by = { home: [], away: [], none: [] };
+      mgrs.forEach(function (m) {
+        var pk = (picks[m.uid] || {})[tid]; if (!pk) return;
+        var side = Logic.validSide(pk) ? pk.side : "none", star = pk.auto || pk.overridden ? "*" : "";
+        if (star && side !== "none") anyAuto = true;
+        by[side].push(m.name + (side !== "none" ? star : ""));
+      });
+      var parts = [];
+      ["home", "away"].forEach(function (k) {
+        if (!by[k].length) return;
+        parts.push(t[k].short + (by[k].length === mgrs.length && mgrs.length > 2 ? " (everyone)" : " (" + by[k].join(", ") + ")"));
+      });
+      if (by.none.length) parts.push("no team left (" + by.none.join(", ") + ")");
+      var w = t.winner ? " -> " + t[t.winner].short + " through" : "";
+      L.push(t.home.short + " v " + t.away.short + ": " + (parts.join(" | ") || "no picks") + w);
+    });
+    var sp = S.season.specials || {}, clubs = sp.clubs || {};
+    if (rid === "r3" && cfg().specials && Object.keys(sp.picks || {}).length) {
+      L.push("", "Season picks");
+      mgrs.forEach(function (m) {
+        var mine = (sp.picks || {})[m.uid] || {}, c = clubs[mine.cup], d = clubs[mine.dark];
+        L.push(m.name + ": Cup Winner " + (c ? c.short + " (+" + c.cup + ")" : "none") + ", Dark Horse " + (d ? d.short + " (+" + d.dark + " a win)" : "none"));
+      });
+    }
+    if (anyAuto) L.push("", "* picked automatically");
+    return L.join("\n");
+  }
+  function recapMessage(rid) {
+    var r = rounds()[rid], ties = tiesOf(rid), picks = (S.season.picks || {})[rid] || {}, mgrs = managerList(), L = ["Kamikaze FA Cup: " + r.name + " recap"];
+    var tot = {}, best = null, shock = null;
+    mgrs.forEach(function (m) { tot[m.name] = Logic.roundPoints(S.season, rid, m.uid).pts; });
+    var top = Math.max.apply(null, mgrs.map(function (m) { return tot[m.name]; }).concat([0]));
+    var winners = mgrs.filter(function (m) { return top > 0 && Math.abs(tot[m.name] - top) < 1e-9; }).map(function (m) { return m.name; });
+    if (winners.length) L.push("Round winner: " + winners.join(" and ") + " with " + ptxt(top) + " points.");
+    Logic.tieIds(ties).forEach(function (tid) {
+      var t = ties[tid]; if (!t.winner) return;
+      var on = [], got = [];
+      mgrs.forEach(function (m) { var pk = (picks[m.uid] || {})[tid]; if (!Logic.validSide(pk)) return; on.push(m.name); if (pk.side === t.winner) got.push(m.name); });
+      var p = t.winner === "home" ? t.ptsHome : t.ptsAway;
+      if (got.length && (!best || p > best.p)) best = { t: t, p: p, who: got };
+      if (on.length >= 2 && got.length / on.length < 0.5 && (!shock || got.length / on.length < shock.share)) shock = { t: t, share: got.length / on.length, who: got, total: on.length };
+    });
+    if (shock) L.push("Shock: " + shock.t[shock.t.winner].short + " knocked out " + shock.t[shock.t.winner === "home" ? "away" : "home"].short + ". " +
+      (shock.who.length ? "Predicted by " + shock.who.join(", ") + " (" + shock.who.length + " of " + shock.total + ")." : "Nobody predicted it."));
+    if (best) L.push("Best pick: " + best.t[best.t.winner].short + " to beat " + best.t[best.t.winner === "home" ? "away" : "home"].short + ", " + ptxt(best.p) + " points (" + best.who.join(", ") + ").");
+    var lb = Logic.leaderboard(seasonUpTo(rid)), q = lb.filter(function (x) { return x.q; })[0];
+    if (q) { var qp = (q.rounds || {})[rid] || 0; L.push("Q, the autopilot, scored " + ptxt(qp) + ". " + mgrs.filter(function (m) { return tot[m.name] > qp + 1e-9; }).length + " of " + mgrs.length + " managers beat him."); }
+    L.push("", "Table after " + r.name + ":");
+    L = L.concat(tableLines(lb, 5));
+    L.push("", "Full table: " + playLink("table"));
+    return L.join("\n");
+  }
+
   /* ---------------- Rules tab: the same text players see ---------------- */
   function renderRules() {
     if (!S.sid) return needSeason("rulesView");
@@ -2032,7 +2140,8 @@ nav.tabs button{padding:10px 11px}
       '<p class="hint" style="margin:0">Removing a manager frees their name so they can join again. It doesn\'t delete their picks.</p></div></div>' +
       '<div class="panel" style="margin-top:16px"><div class="phead"><h2>The table</h2><span class="hint">Finished rounds only</span></div>' +
       (lb.length ? lbTableHTML(lb) : '<div class="empty"><b>Nothing yet</b>Scores appear once a round is finished.</div>') +
-      '<div class="adminbox"><div class="btnrow"><button type="button" class="btn small secondary" id="pRecalc">Recalculate and publish the table</button></div></div></div>';
+      '<div class="adminbox"><div class="btnrow"><button type="button" class="btn small secondary" id="pRecalc">Recalculate and publish the table</button></div>' +
+      (lastFinished() ? shareBox("table", "Share the table", tableMessage()) : "") + "</div></div>";
   }
   $("playersView").addEventListener("click", function (e) {
     var t = e.target;
