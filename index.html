@@ -247,8 +247,13 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
 .st-side.win{color:var(--go)}
 .st-n{font-family:var(--num);font-size:13px;color:var(--ink);min-width:20px} .st-n.r{text-align:right}
 .st-bar{flex:1;display:flex;gap:2px;height:10px}
-.st-bar i{display:block;background:#3b4d73;border-radius:3px;min-width:3px}
-.st-bar i.w{background:#3987e5}
+.st-bar i{display:block;border-radius:3px;min-width:3px}
+/* left team blue, right team amber, so a one-sided split is obvious; once there's a result the loser fades */
+.st-bar i.h{background:#3987e5} .st-bar i.a{background:#c98500}
+.st-bar i.out{opacity:.28}
+.st-names{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:5px;font-size:12.5px;color:var(--muted);line-height:1.4}
+.st-names .r{text-align:right} .st-names b{color:var(--go);font-weight:600}
+
 .st-facts{margin:0;padding:6px 16px 14px}
 .st-facts dt{font-family:var(--disp);text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:600;color:var(--faint);margin-top:12px}
 .st-facts dd{margin:3px 0 0;font-size:14px;line-height:1.5;color:var(--muted)}
@@ -1618,17 +1623,25 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       return '<button type="button" data-stround="' + r.id + '" aria-pressed="' + (r.id === R.id) + '">' + esc(r.name) + "</button>"; }).join("") + "</div>";
     var me = S.who && S.who.name;
     var ties = R.ties.map(function (T) {
-      var h = 0, a = 0, mine = me ? T.picks[me] : null;
-      Object.keys(T.picks).forEach(function (n) { if (T.picks[n] === "home") h++; else if (T.picks[n] === "away") a++; });
+      var h = 0, a = 0, mine = me ? T.picks[me] : null, who = { home: [], away: [] };
+      Object.keys(T.picks).sort(function (x, y) { return x.localeCompare(y); }).forEach(function (n) {
+        var sd = T.picks[n]; if (sd !== "home" && sd !== "away") return;
+        if (sd === "home") h++; else a++;
+        who[sd].push((n === me ? "<b>You</b>" : esc(n)) + (T.auto[n] ? ' <span class="bk-auto">auto</span>' : ""));
+      });
+      // Names under each side; a long list is cut short so the card stays readable.
+      function names(k) { var l = who[k]; return l.length > 6 ? l.slice(0, 5).join(", ") + " +" + (l.length - 5) + " more" : l.join(", "); }
       function side(k, n) {
         var w = T.winner === k;
         return '<span class="st-side' + (k === "away" ? " r" : "") + (w ? " win" : T.winner ? " lost" : "") + '">' + (k === "home" ? crestHTML(T.home, true) : "") +
           "<span>" + esc(T[k].short) + (w ? " ✓" : "") + (mine === k ? ' <span class="st-you">you</span>' : "") + "</span>" + (k === "away" ? crestHTML(T.away, true) : "") + "</span>";
       }
       return '<li class="st-tie"><div class="st-line">' + side("home") + side("away") + "</div>" +
-        '<div class="st-line"><b class="st-n">' + h + '</b><div class="st-bar" role="img" aria-label="' + esc(T.home.short) + " " + h + ", " + esc(T.away.short) + " " + a + '">' +
-        (h ? '<i class="' + (T.winner === "home" ? "w" : "") + '" style="flex:' + h + '"></i>' : "") + (a ? '<i class="' + (T.winner === "away" ? "w" : "") + '" style="flex:' + a + '"></i>' : "") +
-        '</div><b class="st-n r">' + a + "</b></div></li>";
+        '<div class="st-line"><b class="st-n h">' + h + '</b><div class="st-bar" role="img" aria-label="' + esc(T.home.short) + " " + h + ", " + esc(T.away.short) + " " + a + '">' +
+        (h ? '<i class="h' + (T.winner === "away" ? " out" : "") + '" style="flex:' + h + '" title="' + esc(T.home.short) + ": " + h + '"></i>' : "") +
+        (a ? '<i class="a' + (T.winner === "home" ? " out" : "") + '" style="flex:' + a + '" title="' + esc(T.away.short) + ": " + a + '"></i>' : "") +
+        '</div><b class="st-n r a">' + a + "</b></div>" +
+        (h || a ? '<div class="st-names"><span>' + names("home") + '</span><span class="r">' + names("away") + "</span></div>" : "") + "</li>";
     }).join("");
     var out = stPanel("Who backed whom", R.resolved ? "Winners ticked" : "Locked, awaiting results", pills + '<ul class="st-ties">' + ties + "</ul>");
 
