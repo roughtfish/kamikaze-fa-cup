@@ -704,7 +704,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       Object.keys(ties).forEach(function (t) { ["home", "away"].forEach(function (k) {
         var sd = ties[t][k], c = { club: sd.club, short: sd.short, rank: sd.rank, cup: sd.rank >= 93 ? 100 : sd.rank <= 13 ? Math.round(3 * Math.exp((sd.rank - 1) / 5.5)) : Math.round(30 + (sd.rank - 14) * 69 / 78) };
         if (sd.crest) c.crest = sd.crest;
-        if (sd.rank > 20) c.dark = Math.round(2 / Math.max(0.95 - 0.0095 * (sd.rank - 21), 0.25)) / 2;
+        if (sd.rank > 20) c.dark = Math.round(2 / Math.max(0.95 - 0.0095 * (sd.rank - 21), 0.25)) / 2 + (sd.rank >= 69 ? 0.5 : 0);
         out[sd.club] = c;
       }); });
       return out;
@@ -1070,17 +1070,18 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
   function spLocked() { var r3 = roundById("r3"); return !!r3 && (r3.status === "locked" || r3.status === "resolved"); }
   function fmtBonus(x) { return Number.isInteger(x) ? String(x) : Number(x).toFixed(1); }
   // How far a club has gone in finished rounds.
+  var DARK_MULT = { r3: 1, r4: 2, r5: 3, qf: 4, sf: 5, f: 6 };   // Dark Horse bonus multiplier for a win in each round
   function clubRun(key) {
-    var wins = 0, champion = false, out = false;
+    var wins = 0, champion = false, out = false, steps = 0;
     S.rounds.forEach(function (r) {
       if (r.status !== "resolved") return;
       tieIds(r).forEach(function (tid) {
         var t = r.ties[tid], side = spKey(t.home) === key ? "home" : spKey(t.away) === key ? "away" : null;
         if (!side || !t.winner) return;
-        if (t.winner === side) { wins++; if (r.id === "f") champion = true; } else out = true;
+        if (t.winner === side) { wins++; steps += DARK_MULT[r.id] || 1; if (r.id === "f") champion = true; } else out = true;
       });
     });
-    return { wins: wins, champion: champion, out: out };
+    return { wins: wins, champion: champion, out: out, steps: steps };
   }
   // Season picks only count once Round 3 has locked, the same as on the leaderboard.
   function specialsScore() {
@@ -1088,7 +1089,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     if (!S.sp || !spLocked()) return res;
     var c = S.sp.clubs[S.sp.picks.cup], d = S.sp.clubs[S.sp.picks.dark];
     if (c && clubRun(S.sp.picks.cup).champion) res.cup = c.cup;
-    if (d && d.dark) res.dark = d.dark * clubRun(S.sp.picks.dark).wins;
+    if (d && d.dark) res.dark = d.dark * clubRun(S.sp.picks.dark).steps;
     res.total = res.cup + res.dark;
     return res;
   }
@@ -1097,7 +1098,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     var keys = Object.keys(clubs).filter(function (k) { return kind === "cup" || clubs[k].dark; })
       .sort(function (a, b) { return clubs[a].rank - clubs[b].rank || String(clubs[a].short).localeCompare(String(clubs[b].short)); });
     return '<option value="">Choose a club</option>' + keys.map(function (k) {
-      return '<option value="' + esc(k) + '"' + (k === cur ? " selected" : "") + ">" + esc(clubs[k].short) + " \u00b7 +" + fmtBonus(clubs[k][kind]) + (kind === "dark" ? " a round" : "") + "</option>";
+      return '<option value="' + esc(k) + '"' + (k === cur ? " selected" : "") + ">" + esc(clubs[k].short) + " \u00b7 +" + fmtBonus(clubs[k][kind]) + (kind === "dark" ? " a win" : "") + "</option>";
     }).join("");
   }
   function renderSpecials() {
@@ -1116,9 +1117,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
         '<label class="spf"><span class="spl">Cup Winner</span><span class="spd">Who will win the Cup? You get the bonus if they do. The less likely the club, the bigger the bonus.</span>' +
         '<select data-sp="cup" aria-label="Cup Winner">' + spOptions("cup", cur.cup) + "</select>" +
         '<span class="spn">' + (c ? esc(c.short) + " (" + rankLabel(c.rank) + "): +" + fmtBonus(c.cup) + " if they win the Cup." : "") + "</span></label>" +
-        '<label class="spf"><span class="spl">Dark Horse</span><span class="spd">A club from outside the Premier League. You get its bonus every time it wins a round.</span>' +
+        '<label class="spf"><span class="spl">Dark Horse</span><span class="spd">A club from outside the Premier League. You get its bonus every time it wins, \u00d71 in Round 3 rising to \u00d76 in the Final.</span>' +
         '<select data-sp="dark" aria-label="Dark Horse">' + spOptions("dark", cur.dark) + "</select>" +
-        '<span class="spn">' + (d ? esc(d.short) + " (" + rankLabel(d.rank) + "): +" + fmtBonus(d.dark) + " for every round they win." : "") + "</span></label>" +
+        '<span class="spn">' + (d ? esc(d.short) + " (" + rankLabel(d.rank) + "): +" + fmtBonus(d.dark) + " a win, \u00d71 in Round 3 up to \u00d76 in the Final." : "") + "</span></label>" +
         '<div class="btnrow" style="align-items:center"><button type="button" class="btn small" id="spSave"' + (dirty ? "" : " disabled") + ">Save season picks</button>" +
         '<span class="spstate' + (dirty ? " warn" : "") + '" role="status">' + (dirty ? "Not saved yet" : saved ? (S.spSaved ? "Saved" : "Saved earlier") : "") + "</span></div>" +
         "</div></div>";
@@ -1138,9 +1139,9 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
     }
     if (d) {
       var dr = clubRun(mine.dark);
-      if (dr.wins) { darkText = "+" + fmtPts(d.dark * dr.wins) + " from " + dr.wins + (dr.wins === 1 ? " round won" : " rounds won") + (dr.out ? ", now out" : ""); darkCls = "ok"; }
+      if (dr.wins) { darkText = "+" + fmtPts(d.dark * dr.steps) + " from " + dr.wins + (dr.wins === 1 ? " round won" : " rounds won") + (dr.out ? ", now out" : ""); darkCls = "ok"; }
       else if (dr.out) { darkText = "Knocked out, 0"; darkCls = "no"; }
-      else darkText = "+" + fmtBonus(d.dark) + " for every round won";
+      else darkText = "+" + fmtBonus(d.dark) + " a win, multiplied by the round";
     }
     box.innerHTML = '<div class="panel sp"><div class="phead"><h2>Season picks</h2><span class="hint">' + (locked ? "Locked with Round 3" : "Closing") + '</span></div><div class="spbody">' +
       row("Cup Winner", c, cupText, cupCls) + row("Dark Horse", d, darkText, darkCls) + "</div></div>";
@@ -1505,7 +1506,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
         (cfg.specials ? "" : '<p class="note">Season picks are switched off for the current season, so this section doesn’t apply to it.</p>') +
         "<p>Before Round 3 locks, you also make two picks that last the whole Cup. They can’t be changed once Round 3 locks, and other managers can’t see them until then.</p>" +
         '<ul class="ruleslist"><li><b>Cup Winner:</b> name the club you think will win the Cup. If it does, you get its bonus. The bonus runs from <b>+3</b> for the league leaders up to <b>+100</b> for a non-league side, rising all the way down the leagues.</li>' +
-        "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, from <b>+1</b> a round for the top of the Championship up to <b>+4</b> a round for a non-league side.</li></ul>" +
+        "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, multiplied as the Cup goes on: <b>\u00d71</b> in Round 3, \u00d72 in Round 4, \u00d73 in Round 5, \u00d74 in the quarter-finals, \u00d75 in the semi-finals and <b>\u00d76</b> in the Final. The bonus runs from <b>+1</b> for the top of the Championship up to <b>+4.5</b> for a non-league side, so a long run pays well.</li></ul>" +
         '<p class="note">Each club’s bonus is shown next to its name when you choose, and it is fixed from the league positions on the day Round 3 opens. Season picks don’t cost any of your uses, and one left blank simply earns nothing.</p>') +
       "<h3>Missed picks</h3><p>Leave a tie blank and, when the round locks, we’ll back the <b>higher-ranked team</b> for you. It costs one of that team’s uses and scores exactly as if you’d chosen it.</p>" +
       "<h3>Final tiebreak</h3><p>If managers are level on points after the Final, it’s settled in this order:</p>" +
@@ -1592,7 +1593,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       R.ties.forEach(function (T) {
         var side = spKey(T.home) === c.key ? "home" : spKey(T.away) === c.key ? "away" : null;
         if (!side || T.winner !== side) return;
-        if (k[0] === "dark" && c.club.dark) pts += c.club.dark;
+        if (k[0] === "dark" && c.club.dark) pts += c.club.dark * (DARK_MULT[R.id] || 1);
         if (k[0] === "cup" && R.id === "f") pts += c.club.cup;
       });
     });
@@ -1862,7 +1863,7 @@ nav.tabs button.on{color:var(--ink);border-bottom-color:var(--go)}
       var c = stClubByShort(short), run = c ? clubRun(c.key) : null, txt = "";
       if (!c) txt = "";
       else if (kind === "cup") txt = run.champion ? '<span class="st-ok">won it, +' + fmtBonus(c.club.cup) + "</span>" : run.out ? '<span class="st-no">out</span>' : "still in, +" + fmtBonus(c.club.cup) + " if they win";
-      else txt = (earned ? '<span class="st-ok">+' + fmt1(earned) + " so far</span>, " : "") + (run.out ? '<span class="st-no">out</span>' : "still in, +" + fmtBonus(c.club.dark || 0) + " a round");
+      else txt = (earned ? '<span class="st-ok">+' + fmt1(earned) + " so far</span>, " : "") + (run.out ? '<span class="st-no">out</span>' : "still in, +" + fmtBonus(c.club.dark || 0) + " a win before the round multiplier");
       return '<td class="n">' + esc(short) + "<small>" + txt + "</small></td>";
     }
     out += stPanel("Still alive", "", stTable(["Manager", "Cup Winner", "Dark Horse"], rows.map(function (r) {

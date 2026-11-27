@@ -514,7 +514,10 @@ nav.tabs button{padding:10px 11px}
       return Math.round(30 + (rank - 14) * 69 / 78);
     },
     // Dark Horse: paid for every round the club wins. Clubs outside the Premier League only; rounded to halves.
-    darkBonus: function (rank) { return rank <= 20 ? null : Math.round(2 / Math.max(0.95 - 0.0095 * (rank - 21), 0.25)) / 2; },
+    // Dark Horse bonus per round won, before the round's Dark Horse multiplier (x1 in Round 3 up to x6 in the Final).
+    // Set from past Cups so every choice is worth about the same on average; League Two and non-league get half a point more.
+    darkBonus: function (rank) { return rank <= 20 ? null : Math.round(2 / Math.max(0.95 - 0.0095 * (rank - 21), 0.25)) / 2 + (rank >= 69 ? 0.5 : 0); },
+    DARK_MULT: { r3: 1, r4: 2, r5: 3, qf: 4, sf: 5, f: 6 },
     // Every club in the Round 3 draw with its frozen bonuses.
     specialClubs: function (ties) {
       var out = {};
@@ -530,17 +533,17 @@ nav.tabs button{padding:10px 11px}
     },
     // How far a club has gone in finished rounds: rounds won, and whether it won the Final.
     clubRun: function (season, key) {
-      var wins = 0, champion = false, out = false;
+      var wins = 0, champion = false, out = false, steps = 0;
       ROUND_ORDER.forEach(function (rid) {
         var r = (season.rounds || {})[rid]; if (!r || r.status !== "resolved") return;
         var ties = (season.ties || {})[rid] || {};
         Object.keys(ties).forEach(function (tid) {
           var t = ties[tid], side = Logic.sideKey(t.home) === key ? "home" : Logic.sideKey(t.away) === key ? "away" : null;
           if (!side || !t.winner) return;
-          if (t.winner === side) { wins++; if (rid === "f") champion = true; } else out = true;
+          if (t.winner === side) { wins++; steps += Logic.DARK_MULT[rid] || 1; if (rid === "f") champion = true; } else out = true;
         });
       });
-      return { wins: wins, champion: champion, out: out };
+      return { wins: wins, champion: champion, out: out, steps: steps };
     },
     // One manager's season-pick points so far.
     specialsFor: function (season, uid) {
@@ -549,7 +552,7 @@ nav.tabs button{padding:10px 11px}
       if (!(season.config || {}).specials) return res;
       var c = clubs[mine.cup], d = clubs[mine.dark];
       if (c) { res.cupClub = c.short; if (Logic.clubRun(season, mine.cup).champion) res.cup = c.cup; }
-      if (d && d.dark) { res.darkClub = d.short; res.dark = round2(d.dark * Logic.clubRun(season, mine.dark).wins); }
+      if (d && d.dark) { res.darkClub = d.short; res.dark = round2(d.dark * Logic.clubRun(season, mine.dark).steps); }
       return res;
     },
 
@@ -948,7 +951,7 @@ nav.tabs button{padding:10px 11px}
       '<p class="hint" style="margin:0">Uses per team, the cap and the spread are the numbers on the Rules tab. Change them before the first round opens. After that they change how later rounds are scored, so leave them.</p>' +
       '<label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input id="sSpecials" type="checkbox" style="width:20px;height:20px;padding:0;flex:0 0 auto;accent-color:var(--go)"' + (c.specials ? " checked" : "") + (has && (rounds().r3 || {}).status && rounds().r3.status !== "draft" ? " disabled" : "") + '><span>Season picks: Cup Winner and Dark Horse</span></label>' +
       '<p class="hint" style="margin:0">With season picks on, each player names a Cup Winner and a Dark Horse before Round 3 locks. The bonus for every club is fixed when you open Round 3, so this can\'t be changed after that.</p>' +
-      (has && (S.season.specials || {}).clubs ? '<div class="btnrow"><button type="button" class="btn small secondary" id="sCupRecalc">Update Cup Winner bonuses to the current scale</button></div>' : "") +
+      (has && (S.season.specials || {}).clubs ? '<div class="btnrow"><button type="button" class="btn small secondary" id="sCupRecalc">Update season pick bonuses to the current scale</button></div>' : "") +
       '<h3 style="font-family:var(--disp);text-transform:uppercase;letter-spacing:.05em;font-size:15px;margin:10px 0 0;color:var(--ink)">Round multipliers</h3>' +
       '<p class="hint" style="margin:0">These multiply the points for tie picks in each round. They don\'t affect Cup Winner or Dark Horse bonuses.</p>' +
       '<table class="rulestable" style="max-width:none;width:100%"><tr><th>Round</th><th class="num">Multiplier</th><th class="pl">Status</th></tr>' + mrows + "</table>" +
@@ -993,15 +996,16 @@ nav.tabs button{padding:10px 11px}
   function recalcCupBonuses() {
     var clubs = (S.season.specials || {}).clubs || {}, updates = {}, changed = [];
     Object.keys(clubs).forEach(function (k) {
-      var nb = Logic.cupBonus(clubs[k].rank);
-      if (nb !== clubs[k].cup) { updates["specials/clubs/" + k + "/cup"] = nb; changed.push(clubs[k].short + " " + clubs[k].cup + "\u2192" + nb); }
+      var nb = Logic.cupBonus(clubs[k].rank), nd = Logic.darkBonus(clubs[k].rank);
+      if (nb !== clubs[k].cup) { updates["specials/clubs/" + k + "/cup"] = nb; changed.push(clubs[k].short); }
+      if (nd && nd !== clubs[k].dark) { updates["specials/clubs/" + k + "/dark"] = nd; if (changed.indexOf(clubs[k].short) === -1) changed.push(clubs[k].short); }
     });
-    if (!changed.length) return note("Every Cup Winner bonus is already on the current scale.", "ok");
+    if (!changed.length) return note("Every season pick bonus is already on the current scale.", "ok");
     var r3 = rounds().r3 || {}, late = r3.status === "locked" || r3.status === "resolved";
-    if (!confirm("Update " + changed.length + " Cup Winner bonuses to the current scale?" + (late ? " Round 3 has already locked, so players chose with the old numbers. Fine for a test season; think twice in a real one." : " Players will see the new numbers straight away.") + " Dark Horse bonuses don\u2019t change.")) return;
+    if (!confirm("Update the Cup Winner and Dark Horse bonuses of " + changed.length + " clubs to the current scale?" + (late ? " Round 3 has already locked, so players chose with the old numbers. Fine for a test season; think twice in a real one." : " Players will see the new numbers straight away."))) return;
     S.busy = true;
     multi(seasonPath(), updates).then(loadSeason).then(function () { return Object.keys(rounds()).some(function (id) { return rounds()[id].status === "resolved"; }) ? publishLeaderboard() : null; })
-      .then(function () { renderAll(); note(changed.length + " Cup Winner bonuses updated.", "ok"); })
+      .then(function () { renderAll(); note("Season pick bonuses updated for " + changed.length + " clubs.", "ok"); })
       .catch(function (e) { note(errText(e), "bad"); }).then(function () { S.busy = false; });
   }
 
@@ -1892,7 +1896,7 @@ nav.tabs button{padding:10px 11px}
         (cfg.specials ? "" : '<p class="note">Season picks are switched off for the current season, so this section doesn’t apply to it.</p>') +
         "<p>Before Round 3 locks, you also make two picks that last the whole Cup. They can’t be changed once Round 3 locks, and other managers can’t see them until then.</p>" +
         '<ul class="ruleslist"><li><b>Cup Winner:</b> name the club you think will win the Cup. If it does, you get its bonus. The bonus runs from <b>+3</b> for the league leaders up to <b>+100</b> for a non-league side, rising all the way down the leagues.</li>' +
-        "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, from <b>+1</b> a round for the top of the Championship up to <b>+4</b> a round for a non-league side.</li></ul>" +
+        "<li><b>Dark Horse:</b> name one club from outside the Premier League. You get its bonus <b>every time it wins a round</b>, multiplied as the Cup goes on: <b>\u00d71</b> in Round 3, \u00d72 in Round 4, \u00d73 in Round 5, \u00d74 in the quarter-finals, \u00d75 in the semi-finals and <b>\u00d76</b> in the Final. The bonus runs from <b>+1</b> for the top of the Championship up to <b>+4.5</b> for a non-league side, so a long run pays well.</li></ul>" +
         '<p class="note">Each club’s bonus is shown next to its name when you choose, and it is fixed from the league positions on the day Round 3 opens. Season picks don’t cost any of your uses, and one left blank simply earns nothing.</p>') +
       "<h3>Missed picks</h3><p>Leave a tie blank and, when the round locks, we’ll back the <b>higher-ranked team</b> for you. It costs one of that team’s uses and scores exactly as if you’d chosen it.</p>" +
       "<h3>Final tiebreak</h3><p>If managers are level on points after the Final, it’s settled in this order:</p>" +
