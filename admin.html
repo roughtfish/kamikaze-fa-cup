@@ -920,7 +920,8 @@ nav.tabs button{padding:10px 11px}
     if (Object.keys(pendingWinners).length) return true;
     var a = document.activeElement;
     if (a && a.closest && a.closest("main") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.readOnly) return true;
-    if (document.querySelector("main details[open]")) return true;            // don't snap shut something you're reading
+    var shown = $(S.tab + "View");
+    if (shown && shown.querySelector("details[open]")) return true;           // don't snap shut something you're reading
     return false;
   }
   function autoRefresh() {
@@ -931,8 +932,18 @@ nav.tabs button{padding:10px 11px}
       S.updatedAt = Date.now(); renderAll(); window.scrollTo(0, y);
     }).catch(function () {});
   }
+  function deadlineWatch() {
+    var r = S.sid && rounds()[S.round];
+    if (!r || r.status !== "open") return;
+    var over = Date.now() >= r.locksAt;
+    if (deadlineWatch.last === S.round + ":" + over) return;
+    var first = deadlineWatch.last === undefined || deadlineWatch.last.split(":")[0] !== S.round;
+    deadlineWatch.last = S.round + ":" + over;
+    if (!first && !busyHere()) { var y = window.scrollY; renderRounds(); window.scrollTo(0, y); }
+  }
   function startAutoRefresh() {
     if (startAutoRefresh.on) return; startAutoRefresh.on = true;
+    setInterval(deadlineWatch, 5000);
     setInterval(autoRefresh, DEMO && params.get("refresh") ? Number(params.get("refresh")) : REFRESH_MS);
     document.addEventListener("visibilitychange", function () { if (!document.hidden && Date.now() - (S.updatedAt || 0) > REFRESH_MS) autoRefresh(); });
   }
@@ -1439,7 +1450,7 @@ nav.tabs button{padding:10px 11px}
     if (!S.sid) return needSeason("roundsView");
     var pills = ROUND_DEFS.map(function (d) {
       var r = rounds()[d.id];
-      return '<button type="button" data-rid="' + d.id + '" aria-pressed="' + (S.round === d.id) + '">' + esc(d.name) + (r ? " · " + statusLabel[r.status] : "") + "</button>";
+      return '<button type="button" data-rid="' + d.id + '" aria-pressed="' + (S.round === d.id) + '">' + esc(d.name) + (r ? " · " + (r.status === "open" && Date.now() >= r.locksAt ? "Time\u2019s up" : statusLabel[r.status]) : "") + "</button>";
     }).join("");
     var r = rounds()[S.round], body;
     if (!r) body = '<div class="panel" style="margin-top:14px"><div class="empty"><b>Round not created</b>Save the season again on the Season tab to create the rounds.</div></div>';
@@ -1680,13 +1691,15 @@ nav.tabs button{padding:10px 11px}
       (todo.length ? " Still to finish their predictions: " + todo.join(", ") + "." : "") +
       (spTodo.length ? " Still to choose a Cup Winner and Dark Horse: " + spTodo.join(", ") + "." : "") +
       " Make your picks here: " + playUrl;
-    var chaseBox = !mgrs.length ? "" : (todo.length || spTodo.length)
+    var chaseBox = overdue
+      ? '<div class="strip stuck" style="display:block"><b>Time\u2019s up.</b> The deadline has passed, so players can\u2019t change their picks any more. Press <b>Lock ' + esc(r.name) + "</b> to fill in blank picks, count the uses and show everyone\u2019s picks." + (todo.length ? " Blanks will be filled for: " + esc(todo.join(", ")) + "." : "") + "</div>"
+      : !mgrs.length ? "" : (todo.length || spTodo.length)
       ? '<div class="strip" style="display:block"><b>Still to pick (' + todo.length + "):</b> " + (todo.length ? esc(todo.join(", ")) : "nobody") +
         (sp ? "<br><b>Season picks missing (" + spTodo.length + "):</b> " + (spTodo.length ? esc(spTodo.join(", ")) : "nobody") : "") + "</div>" +
         '<label><span>Reminder message, ready to paste into your group chat</span><textarea id="oChase" readonly spellcheck="false" style="min-height:92px">' + esc(chase) + "</textarea></label>" +
         '<div class="btnrow"><button type="button" class="btn small secondary" id="oChaseCopy">Copy the reminder</button><button type="button" class="btn small secondary" id="oNamesCopy" data-names="' + esc(todo.concat(spTodo.filter(function (n) { return todo.indexOf(n) === -1; })).join(", ")) + '">Copy just the names</button></div>'
       : '<div class="strip" style="display:block">Everyone has made all their picks' + (sp ? " and season picks" : "") + ". Nobody to chase.</div>";
-    return '<div class="panel" style="margin-top:14px"><div class="phead"><h2>' + esc(r.name) + ' is open</h2><span class="hint">Locks ' + esc(fmtWhen(r.locksAt)) + (overdue ? " (time's up)" : "") + "</span></div>" +
+    return '<div class="panel" style="margin-top:14px"><div class="phead"><h2>' + esc(r.name) + (overdue ? ": time\u2019s up" : " is open") + '</h2><span class="hint">' + (overdue ? "Deadline was " : "Locks ") + esc(fmtWhen(r.locksAt)) + "</span></div>" +
       '<div class="adminbox">' + (mgrs.length ? '<table class="rulestable" style="max-width:none;width:100%"><tr><th>Manager</th><th class="num">Picks</th><th class="num">Status</th>' + (sp ? '<th class="num">Cup Winner</th><th class="num">Dark Horse</th>' : "") + "</tr>" + rows + "</table>" : '<p class="hint" style="margin:0">Nobody has joined yet.</p>') +
       '<p class="hint" style="margin:0">Picks are counted out of the ties each manager can actually pick. \u201cLocked out\u201d means both teams in a tie are already used up for them, so nothing can be picked there and it scores 0. Anything else left blank is filled in when you lock: the higher-ranked team, or the other if that one is used up.</p>' +
       (sp ? '<p class="hint" style="margin:0">Cup Winner and Dark Horse are never filled in for a player. A blank one simply earns no bonus. Only you can see these until the round locks.</p>' : "") +
