@@ -1199,8 +1199,8 @@ nav.tabs button{padding:10px 11px}
         nl.map(function (c) { return "<tr><td>" + esc(c.name) + '</td><td class="num"><button type="button" class="minibtn" data-rmclub="' + esc(c.key) + '">Remove</button></td></tr>'; }).join("") + "</table></div>" : "") +
       "</div></div>" +
       '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Club badges</h2><span class="hint">' + noBadge.length + " of " + keys.length + " without one</span></div>" +
-      '<div class="adminbox"><p class="hint" style="margin:0">Premier League and Championship badges arrive with their tables. For everyone else, this looks each club up by name on TheSportsDB and saves the badge it finds. It takes about three seconds a club and pauses by itself if TheSportsDB asks it to slow down, and some small clubs won\'t be found, so they keep their initials. Draws you\'ve already saved keep the badges they were saved with. Badges found here are carried over to the next season you start, so they only need finding once.</p>' +
-      '<div class="btnrow"><button type="button" class="btn small" id="bdFind"' + (noBadge.length && auto && !S.badgeRun ? "" : " disabled") + '>Find missing badges</button></div><div id="bdOut">' + (S.badgeReport || "") + "</div></div></div>" +
+      '<div class="adminbox"><p class="hint" style="margin:0">Premier League and Championship badges arrive with their tables. For everyone else, this looks each club up by name on TheSportsDB and saves the badge it finds. It takes about three seconds a club and pauses by itself if TheSportsDB asks it to slow down, and some small clubs won\'t be found, so they keep their initials. New badges are copied into draws you\'ve already saved, so players see them too. Badges found here are carried over to the next season you start, so they only need finding once.</p>' +
+      '<div class="btnrow"><button type="button" class="btn small" id="bdFind"' + (noBadge.length && auto && !S.badgeRun ? "" : " disabled") + '>Find missing badges</button><button type="button" class="btn small secondary" id="bdSync">Update badges in saved draws</button></div><div id="bdOut">' + (S.badgeReport || "") + "</div></div></div>" +
       (list.length ? '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Clubs</h2></div><div style="max-height:320px;overflow:auto;padding:0 16px 12px"><table class="rulestable" style="max-width:none;width:100%"><tr><th>Pos</th><th>Club</th><th class="num"></th></tr>' +
         list.map(function (c) { return "<tr><td>" + c.rank + '</td><td><span style="display:inline-flex;align-items:center;gap:8px">' + crestHTML({ crest: reg[c.key].crest, short: c.name }, true) + esc(c.name) + "</span>" + (c.rank > NONLEAGUE_RANK ? ' <span class="raw">(not in any division)</span>' : "") + '</td><td class="num"><button type="button" class="minibtn" data-rmclub="' + esc(c.key) + '">Remove</button></td></tr>'; }).join("") + "</table></div></div>" : "");
   }
@@ -1329,8 +1329,32 @@ nav.tabs button{padding:10px 11px}
   }
   function setBadge(key, url) {
     var u = {}; u["clubs/" + key + "/crest"] = url || null; u["badges/" + key] = url || null;
-    return multi(seasonPath(), u).then(function () { if (registry()[key]) { if (url) registry()[key].crest = url; else delete registry()[key].crest; } S.season.badges = S.season.badges || {}; if (url) S.season.badges[key] = url; else delete S.season.badges[key]; });
+    return multi(seasonPath(), u).then(function () { if (registry()[key]) { if (url) registry()[key].crest = url; else delete registry()[key].crest; }
+      return syncBadges(key, true); }).then(function () { S.season.badges = S.season.badges || {}; if (url) S.season.badges[key] = url; else delete S.season.badges[key]; });
   }
+  // Players see the badges stored inside each saved tie, so copy the current badges into every saved draw
+  // (and the season picks list). Safe at any time: it only touches the picture, never ranks or points.
+  function badgeSyncUpdates(onlyKey) {
+    var reg = registry(), updates = {}, ties = S.season.ties || {}, clubs = (S.season.specials || {}).clubs || {};
+    Object.keys(ties).forEach(function (rid) { Object.keys(ties[rid] || {}).forEach(function (tid) { ["home", "away"].forEach(function (k) {
+      var sd = ties[rid][tid][k]; if (!sd) return;
+      var key = Logic.sideKey(sd); if (onlyKey && key !== onlyKey) return;
+      var want = reg[key] && safeUrl(reg[key].crest) ? reg[key].crest : null;
+      if (onlyKey || want) { if ((sd.crest || null) !== want) updates["ties/" + rid + "/" + tid + "/" + k + "/crest"] = want; }
+    }); }); });
+    Object.keys(clubs).forEach(function (key) {
+      if (onlyKey && key !== onlyKey) return;
+      var want = reg[key] && safeUrl(reg[key].crest) ? reg[key].crest : null;
+      if ((onlyKey || want) && (clubs[key].crest || null) !== want) updates["specials/clubs/" + key + "/crest"] = want;
+    });
+    return updates;
+  }
+  function syncBadges(onlyKey, quiet) {
+    var u = badgeSyncUpdates(onlyKey), n = Object.keys(u).length;
+    if (!n) { if (!quiet) note("Every saved draw already has the latest badges.", "ok"); return Promise.resolve(0); }
+    return multi(seasonPath(), u).then(loadSeason).then(function () { if (!quiet) note("Badges updated in " + n + " places in your saved draws.", "ok"); return n; });
+  }
+
   function findBadges() {
     if (S.badgeRun) return;
     var reg = registry();
@@ -1342,7 +1366,7 @@ nav.tabs button{padding:10px 11px}
     function show(running) { S.badgeReport = badgeReportHTML(rep, running); if ($("bdOut")) $("bdOut").innerHTML = S.badgeReport; }
     function finish() {
       S.badgeRun = null; rep.now = ""; S.badgeReport = badgeReportHTML(rep, false);
-      loadSeason().then(function () { renderPositions(); }).catch(function () { show(false); });
+      loadSeason().then(function () { return syncBadges(null, true); }).then(function () { renderPositions(); }).catch(function () { show(false); });
     }
     // Try the saved name first, then the club's full name if that's different ("MK Dons", then "milton keynes dons").
     function lookup(key, names, retried) {
@@ -1450,6 +1474,7 @@ nav.tabs button{padding:10px 11px}
     if (e.target.id === "stLoad") loadStandings();
     if (e.target.id === "nlSave") saveNonLeague();
     if (e.target.id === "bdFind") findBadges();
+    if (e.target.id === "bdSync") { S.busy = true; syncBadges(null, false).then(function () { renderAll(); }).catch(function (er) { note(errText(er), "bad"); }).then(function () { S.busy = false; }); }
     if (e.target.id === "bdStop" && S.badgeRun) { S.badgeRun.stop = true; e.target.disabled = true; }
     var useB = e.target.getAttribute && e.target.getAttribute("data-usebadge"), rmB = e.target.getAttribute && e.target.getAttribute("data-rmbadge");
     if (useB || rmB) {
