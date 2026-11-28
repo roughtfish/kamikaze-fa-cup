@@ -1197,6 +1197,10 @@ nav.tabs button{padding:10px 11px}
       (nl.length ? '<div style="max-height:200px;overflow:auto"><table class="rulestable" style="max-width:none;width:100%"><tr><th>Saved non-league clubs</th><th class="num"></th></tr>' +
         nl.map(function (c) { return "<tr><td>" + esc(c.name) + '</td><td class="num"><button type="button" class="minibtn" data-rmclub="' + esc(c.key) + '">Remove</button></td></tr>'; }).join("") + "</table></div>" : "") +
       "</div></div>" +
+      '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Copy positions from another season</h2><span class="hint">For testing</span></div>' +
+      '<div class="adminbox"><p class="hint" style="margin:0">Replaces this season\u2019s club list with another season\u2019s: every league position, name and badge, and the non-league list. Draws, picks and results aren\u2019t touched, and draws you\u2019ve already saved keep their own positions, so do this before entering a draw.</p>' +
+      '<label><span>Season to copy from</span><input id="cpFrom" type="text" autocomplete="off" spellcheck="false" placeholder="for example rehearsal1"></label>' +
+      '<div class="btnrow"><button type="button" class="btn small secondary" id="cpGo">Copy positions</button></div></div></div>' +
       '<div class="panel" style="margin-top:16px"><div class="phead"><h2>Club badges</h2><span class="hint">' + noBadge.length + " of " + keys.length + " without one</span></div>" +
       '<div class="adminbox"><p class="hint" style="margin:0">Premier League and Championship badges arrive with their tables. For everyone else, this looks each club up by name on TheSportsDB and saves the badge it finds. It takes about three seconds a club and pauses by itself if TheSportsDB asks it to slow down, and some small clubs won\'t be found, so they keep their initials. New badges are copied into draws you\'ve already saved, so players see them too. Badges found here are carried over to the next season you start, so they only need finding once.</p>' +
       '<div class="btnrow"><button type="button" class="btn small" id="bdFind"' + (noBadge.length && auto && !S.badgeRun ? "" : " disabled") + '>Find missing badges</button><button type="button" class="btn small secondary" id="bdSync">Update badges in saved draws</button></div><div id="bdOut">' + (S.badgeReport || "") + "</div></div></div>" +
@@ -1354,6 +1358,22 @@ nav.tabs button{padding:10px 11px}
     return multi(seasonPath(), u).then(loadSeason).then(function () { if (!quiet) note("Badges updated in " + n + " places in your saved draws.", "ok"); return n; });
   }
 
+  function copyPositions() {
+    var from = ($("cpFrom").value || "").trim();
+    if (!from) return note("Type the ID of the season to copy from.", "bad");
+    if (from === S.sid) return note("That's this season. Type the ID of a different one.", "bad");
+    S.busy = true;
+    db.get("kamikaze_fa/seasons/" + from + "/clubs").then(function (clubs) {
+      var keys = Object.keys(clubs || {});
+      if (!keys.length) { note("Couldn't find any clubs in a season called " + from + ". Check the ID: it's shown on the Season tab of that season.", "bad"); return; }
+      var ranked = keys.filter(function (k) { return !clubs[k].nonLeague; }).length, nl = keys.length - ranked, mine = Object.keys(registry()).length;
+      if (!confirm("Copy " + keys.length + " clubs from " + from + " (" + ranked + " with league positions, " + nl + " non-league)?" + (mine ? " This replaces the " + mine + " clubs this season has now." : ""))) return;
+      return db.put(seasonPath() + "/clubs", clubs).then(loadSeason).then(function () {
+        $("cpFrom").value = ""; renderAll(); note(keys.length + " clubs copied from " + from + ". You can enter a draw now.", "ok");
+      });
+    }).catch(function (e) { note(errText(e), "bad"); }).then(function () { S.busy = false; });
+  }
+
   function findBadges() {
     if (S.badgeRun) return;
     var reg = registry();
@@ -1469,6 +1489,7 @@ nav.tabs button{padding:10px 11px}
   }
   $("positionsView").addEventListener("click", function (e) {
     if (e.target.id === "tbRead") readTable();
+    if (e.target.id === "cpGo") copyPositions();
     if (e.target.id === "tbClear") clearDivision();
     if (e.target.id === "stLoad") loadStandings();
     if (e.target.id === "nlSave") saveNonLeague();
